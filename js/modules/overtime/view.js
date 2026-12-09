@@ -670,7 +670,13 @@ class OvertimeView {
                             </div>
 
                             <div class="stat-category-row ot-chip-row">
-                                ${categoryOrder.map((cat) => `
+                                ${categoryOrder.filter((cat) => {
+                                    if (cat === "OTHER" && Number(c.catCounts[cat] || 0) === 0) {
+                                        return false;
+                                    }
+
+                                    return true;
+                                }).map((cat) => `
                                     <div class="stat-category-item ot-chip"
                                         data-ot-card="${c.key || "all"}"
                                         data-category="${cat}"
@@ -678,7 +684,7 @@ class OvertimeView {
                                         <span class="cat-label">${cat}</span>
                                         <span class="cat-value">${c.catCounts[cat] || 0}</span>
                                     </div>
-                                `,).join("")}
+                                `).join("")}
                             </div>
                         </div>
                     `;
