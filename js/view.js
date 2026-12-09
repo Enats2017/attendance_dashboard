@@ -6500,7 +6500,7 @@ class AttendanceView {
                 };
                 break;
             default:
-                content = { html: "<p>Tab not found</p>" };
+                content = { html: "<p></p>" };
         }
 
         this._lastTabContent = content;

@@ -529,21 +529,21 @@ class OvertimeView {
             const ot = counts.otRecords || 0;
             const mightBeOT = counts.mightBeOT || 0;
             return `
-            <div class="ot-chart-track">
-                ${series.filter(({ key }) => counts[key]).map(({ key, label, color }) => `
-                    <button type="button" class="ot-chart-segment ot-chart-${color}" data-ot-series="${key}"
-                        ${designation ? `data-ot-designation="${this._escapeHtml(name)}"` : ""}
-                        style="width:${counts[key] / axisMax * 100}%"
-                        aria-label="${label}, ${this._escapeHtml(name)}, ${counts[key]} records"
-                        aria-describedby="${tooltipId}">${counts[key]}</button>
-                `).join("")}
-                <div class="ot-chart-tooltip" id="${tooltipId}" role="tooltip">
-                    <strong>${label}</strong>
-                    <span><span><i class="ot-chart-blue" aria-hidden="true"></i> OT Records:</span> <b>${ot}</b></span>
-                    <span><span><i class="ot-chart-amber" aria-hidden="true"></i> Might be OT Records:</span> <b>${mightBeOT}</b></span>
-                    <span class="ot-chart-tooltip-total"><span>Total:</span> <b>${ot + mightBeOT}</b></span>
+                <div class="ot-chart-track">
+                    ${series.filter(({ key }) => counts[key]).map(({ key, label, color }) => `
+                        <button type="button" class="ot-chart-segment ot-chart-${color}" data-ot-series="${key}"
+                            ${designation ? `data-ot-designation="${this._escapeHtml(name)}"` : ""}
+                            style="width:${counts[key] / axisMax * 100}%"
+                            aria-label="${label}, ${this._escapeHtml(name)}, ${counts[key]} records"
+                            aria-describedby="${tooltipId}">${counts[key]}</button>
+                    `).join("")}
+                    <div class="ot-chart-tooltip" id="${tooltipId}" role="tooltip">
+                        <strong>${label}</strong>
+                        <span><span><i class="ot-chart-blue" aria-hidden="true"></i> OT Records:</span> <b>${ot}</b></span>
+                        <span><span><i class="ot-chart-amber" aria-hidden="true"></i> Might be OT Records:</span> <b>${mightBeOT}</b></span>
+                        <span class="ot-chart-tooltip-total"><span>Total:</span> <b>${ot + mightBeOT}</b></span>
+                    </div>
                 </div>
-            </div>
             `;
         };
 
@@ -650,52 +650,43 @@ class OvertimeView {
 
         return `
             <div class="summary-grid summary-grid-category">
-                ${cards
-                    .map((c) => {
-                        const isActive = this._drill && c.key && this._drill.cardKey === c.key;
+                ${cards.map((c) => {
+                    const isActive = this._drill && c.key && this._drill.cardKey === c.key;
 
-                        const cardClasses = ["stat-card", c.cls, c.key ? "ot-card-clickable" : "", isActive ? "ot-card-active" : ""].filter(Boolean).join(" ");
+                    const cardClasses = ["stat-card", c.cls, c.key ? "ot-card-clickable" : "", isActive ? "ot-card-active" : ""].filter(Boolean).join(" ");
 
-                        return `
-                    <div class="${cardClasses}" ${c.key ? `data-ot-card="${c.key}"` : ""}>
+                    return `
+                        <div class="${cardClasses}" ${c.key ? `data-ot-card="${c.key}"` : ""}>
 
-                        <div class="stat-card-top">
-                            <div class="stat-card-top-left">
-                                <div class="stat-icon"><i class="ph ${c.icon}"></i></div>
-                                <div class="stat-content">
-                                    <span class="stat-label">${this._escapeHtml(c.label)}</span>
-                                    <span class="stat-value">${c.val}</span>
+                            <div class="stat-card-top">
+                                <div class="stat-card-top-left">
+                                    <div class="stat-icon"><i class="ph ${c.icon}"></i></div>
+                                    <div class="stat-content">
+                                        <span class="stat-label">${this._escapeHtml(c.label)}</span>
+                                        <span class="stat-value">${c.val}</span>
+                                    </div>
                                 </div>
+                                ${c.key && c.hint ? '<span class="stat-card-hint">↓ click to view</span>' : ""}
                             </div>
-                            ${c.key && c.hint ? '<span class="stat-card-hint">↓ click to view</span>' : ""}
-                        </div>
 
-                        <div class="stat-category-row ot-chip-row">
-                            ${categoryOrder
-                                .map(
-                                    (cat) => `
-                                <div class="stat-category-item ot-chip"
-                                    data-ot-card="${c.key || "all"}"
-                                    data-category="${cat}"
-                                    title="View ${cat} only">
-                                    <span class="cat-label">${cat}</span>
-                                    <span class="cat-value">${c.catCounts[cat] || 0}</span>
-                                </div>
-                            `,
-                                )
-                                .join("")}
+                            <div class="stat-category-row ot-chip-row">
+                                ${categoryOrder.map((cat) => `
+                                    <div class="stat-category-item ot-chip"
+                                        data-ot-card="${c.key || "all"}"
+                                        data-category="${cat}"
+                                        title="View ${cat} only">
+                                        <span class="cat-label">${cat}</span>
+                                        <span class="cat-value">${c.catCounts[cat] || 0}</span>
+                                    </div>
+                                `,).join("")}
+                            </div>
                         </div>
-                    </div>
-                `;
-                    })
-                    .join("")}
+                    `;
+                }).join("")}
             </div>
         `;
     }
 
-    /* =========================================================
-     * Drilldown panel
-     * ========================================================= */
     _renderDrilldown(drill = this._drill, action = "drill") {
         if (!drill) {
             return "";
@@ -753,9 +744,6 @@ class OvertimeView {
         `;
     }
 
-    /* =========================================================
-     * Shared table pieces (used by drilldown and main table)
-     * ========================================================= */
     _getTableHeaders() {
         return [
             "Employee Code",
@@ -808,9 +796,6 @@ class OvertimeView {
         `;
     }
 
-    /* =========================================================
-     * Main records table (OT Records, paginated)
-     * ========================================================= */
     _renderRecordsTable() {
         const totalDepartments = this._departments.length;
         const totalPages = this._getTotalPages();
@@ -823,6 +808,7 @@ class OvertimeView {
             <td class="ot-summary-count">${counts.otRecords || 0}</td>
             <td class="ot-summary-count">${counts.mightBeOT || 0}</td>
         `;
+        
         const groups = this._departments.slice(startIndex, endIndex).map(({ name, counts, designations }, index) => {
             const expanded = this._expandedSummaryDepartments.has(name);
             const childId = `ot-summary-designations-${startIndex + index}`;
@@ -852,7 +838,6 @@ class OvertimeView {
 
         return `
             <div class="ot-panel">
-
                 <div class="ot-panel-header">
                     <div class="ot-panel-title">Overtime Department Summary</div>
 
@@ -897,13 +882,11 @@ class OvertimeView {
 
         return `
             <div class="ot-pagination">
-
                 <div class="ot-pagination-info">
                     ${totalDepartments === 0 ? "Showing 0 departments" : `Showing ${startIndex + 1}–${endIndex} of ${totalDepartments} departments`}
                 </div>
 
                 <div class="ot-pagination-controls">
-
                     <button
                         type="button"
                         class="ot-page-btn ot-page-btn--nav"

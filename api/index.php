@@ -3772,7 +3772,26 @@ function handleDeleteDepartmentDesignationMapping($input) {
         return;
     }
 
-    // Step 2: Delete the associated designation headcount
+    // Step 2: Collect the locations that have headcount for this designation (needed to recalculate department totals)
+    $locStmt = sqlsrv_query($conn, "SELECT DISTINCT LocationId FROM DepartmentDesignationLocationHeadCount WHERE UserId = ? AND DepartmentId = ? AND DesignationId = ?", [$targetUserId, $departmentId, $designationId]);
+
+    if ($locStmt === false) {
+        sqlsrv_rollback($conn);
+        echo json_encode([
+            'success' => false,
+            'message' => 'Unable to read designation headcount locations.',
+            'errors' => sqlsrv_errors()
+        ]);
+        return;
+    }
+
+    $affectedLocations = [];
+    while ($locRow = sqlsrv_fetch_array($locStmt, SQLSRV_FETCH_ASSOC)) {
+        $affectedLocations[] = (int)$locRow['LocationId'];
+    }
+    sqlsrv_free_stmt($locStmt);
+
+    // Step 3: Delete the associated designation headcount
     $headcountSql = "DELETE FROM DepartmentDesignationLocationHeadCount WHERE UserId = ? AND DepartmentId = ? AND DesignationId = ?";
 
     $headcountStmt = sqlsrv_query($conn, $headcountSql, [$targetUserId, $departmentId, $designationId]);
@@ -3783,6 +3802,43 @@ function handleDeleteDepartmentDesignationMapping($input) {
             'success' => false,
             'message' => 'Mapping could not be removed because headcount deletion failed.',
             'errors' => sqlsrv_errors()
+        ]);
+        return;
+    }
+
+    $deletedHeadcountRows = sqlsrv_rows_affected($headcountStmt);
+
+    // Step 4: Recalculate department headcount per location as the sum of the remaining designation headcounts
+    $deptUpdateSql = "UPDATE DepartmentLocationHeadCount
+        SET StandardHeadCount = (
+                SELECT ISNULL(SUM(DDL.StandardHeadCount), 0)
+                FROM DepartmentDesignationLocationHeadCount DDL
+                WHERE DDL.UserId = ? AND DDL.DepartmentId = ? AND DDL.LocationId = ?
+            ),
+            UpdatedOn = GETDATE()
+        WHERE UserId = ? AND DepartmentId = ? AND LocationId = ?";
+
+    foreach ($affectedLocations as $locationId) {
+        $deptStmt = sqlsrv_query($conn, $deptUpdateSql, [$targetUserId, $departmentId, $locationId, $targetUserId, $departmentId, $locationId]);
+
+        if ($deptStmt === false) {
+            sqlsrv_rollback($conn);
+            echo json_encode([
+                'success' => false,
+                'message' => 'Mapping could not be removed because department headcount update failed.',
+                'errors' => sqlsrv_errors()
+            ]);
+            return;
+        }
+        sqlsrv_free_stmt($deptStmt);
+    }
+
+    // Step 5: Keep master users' (16 / 37) headcount in sync, same as when headcount is saved
+    if (!empty($affectedLocations) && recalculateMasterHeadcount($conn) === false) {
+        sqlsrv_rollback($conn);
+        echo json_encode([
+            'success' => false,
+            'message' => 'Mapping could not be removed because master headcount recalculation failed.'
         ]);
         return;
     }
@@ -3800,7 +3856,8 @@ function handleDeleteDepartmentDesignationMapping($input) {
     echo json_encode([
         'success' => true,
         'message' => 'Mapping and associated designation headcount removed successfully.',
-        'deletedHeadcountRows' => sqlsrv_rows_affected($headcountStmt)
+        'deletedHeadcountRows' => $deletedHeadcountRows,
+        'updatedLocations' => $affectedLocations
     ]);
 }
 
@@ -5243,6 +5300,119 @@ function recalculateMasterHeadcount($sqlConn) {
     return true;
 }
 
+function saveDesignationHeadcountGroup($sqlConn, $targetUserId, $deptId, $locationId, $items) {
+    foreach ($items as $desigId => $hc) {
+        $checkStmt = sqlsrv_query($sqlConn, "SELECT Id FROM DepartmentDesignationLocationHeadCount WHERE UserId = ? AND DepartmentId = ? AND DesignationId = ? AND LocationId = ?", [$targetUserId, $deptId, $desigId, $locationId]);
+
+        if ($checkStmt === false) {
+            return [
+                'success' => false,
+                'message' => 'Failed to check designation STD HC.',
+                'errors' => sqlsrv_errors(SQLSRV_ERR_ERRORS)
+            ];
+        }
+
+        $existingRow = sqlsrv_fetch_array($checkStmt, SQLSRV_FETCH_ASSOC);
+
+        if ($existingRow === false) {
+            $errors = sqlsrv_errors(SQLSRV_ERR_ERRORS);
+            sqlsrv_free_stmt($checkStmt);
+
+            return [
+                'success' => false,
+                'message' => 'Failed to read designation STD HC.',
+                'errors' => $errors
+            ];
+        }
+
+        sqlsrv_free_stmt($checkStmt);
+
+        if ($existingRow) {
+            $saveStmt = sqlsrv_query($sqlConn, "UPDATE DepartmentDesignationLocationHeadCount SET StandardHeadCount = ?, UpdatedOn = GETDATE() WHERE UserId = ? AND DepartmentId = ? AND DesignationId = ? AND LocationId = ?", [$hc, $targetUserId, $deptId, $desigId, $locationId]);
+        } else {
+            $saveStmt = sqlsrv_query($sqlConn, "INSERT INTO DepartmentDesignationLocationHeadCount (UserId, DepartmentId, DesignationId, LocationId, StandardHeadCount, CreatedOn) VALUES (?, ?, ?, ?, ?, GETDATE())", [$targetUserId, $deptId, $desigId, $locationId, $hc]);
+        }
+
+        if ($saveStmt === false) {
+            return [
+                'success' => false,
+                'message' => 'Failed to save designation STD HC.',
+                'errors' => sqlsrv_errors(SQLSRV_ERR_ERRORS)
+            ];
+        }
+
+        sqlsrv_free_stmt($saveStmt);
+    }
+
+    $totalStmt = sqlsrv_query($sqlConn, "SELECT ISNULL(SUM(StandardHeadCount), 0) AS TotalHC FROM DepartmentDesignationLocationHeadCount WHERE UserId = ? AND DepartmentId = ? AND LocationId = ?", [$targetUserId, $deptId, $locationId]);
+
+    if ($totalStmt === false) {
+        return [
+            'success' => false,
+            'message' => 'Failed to calculate department STD HC.',
+            'errors' => sqlsrv_errors(SQLSRV_ERR_ERRORS)
+        ];
+    }
+
+    $totalRow = sqlsrv_fetch_array($totalStmt, SQLSRV_FETCH_ASSOC);
+
+    if ($totalRow === false) {
+        $errors = sqlsrv_errors(SQLSRV_ERR_ERRORS);
+        sqlsrv_free_stmt($totalStmt);
+
+        return [
+            'success' => false,
+            'message' => 'Failed to read department STD HC total.',
+            'errors' => $errors
+        ];
+    }
+
+    sqlsrv_free_stmt($totalStmt);
+    $totalStdHC = (int)($totalRow['TotalHC'] ?? 0);
+
+    $checkDeptStmt = sqlsrv_query($sqlConn, "SELECT Id FROM DepartmentLocationHeadCount WHERE UserId = ? AND DepartmentId = ? AND LocationId = ?", [$targetUserId, $deptId, $locationId]);
+
+    if ($checkDeptStmt === false) {
+        return [
+            'success' => false,
+            'message' => 'Failed to check department STD HC.',
+            'errors' => sqlsrv_errors(SQLSRV_ERR_ERRORS)
+        ];
+    }
+
+    $existingDeptRow = sqlsrv_fetch_array($checkDeptStmt, SQLSRV_FETCH_ASSOC);
+
+    if ($existingDeptRow === false) {
+        $errors = sqlsrv_errors(SQLSRV_ERR_ERRORS);
+        sqlsrv_free_stmt($checkDeptStmt);
+
+        return [
+            'success' => false,
+            'message' => 'Failed to read department STD HC.',
+            'errors' => $errors
+        ];
+    }
+
+    sqlsrv_free_stmt($checkDeptStmt);
+
+    if ($existingDeptRow) {
+        $saveDeptStmt = sqlsrv_query($sqlConn, "UPDATE DepartmentLocationHeadCount SET StandardHeadCount = ?, UpdatedOn = GETDATE() WHERE UserId = ? AND DepartmentId = ? AND LocationId = ?", [$totalStdHC, $targetUserId, $deptId, $locationId]);
+    } else {
+        $saveDeptStmt = sqlsrv_query($sqlConn, "INSERT INTO DepartmentLocationHeadCount (UserId, DepartmentId, LocationId, StandardHeadCount, CreatedOn) VALUES (?, ?, ?, ?, GETDATE())", [$targetUserId, $deptId, $locationId, $totalStdHC] );
+    }
+
+    if ($saveDeptStmt === false) {
+        return [
+            'success' => false,
+            'message' => 'Failed to save department STD HC.',
+            'errors' => sqlsrv_errors(SQLSRV_ERR_ERRORS)
+        ];
+    }
+
+    sqlsrv_free_stmt($saveDeptStmt);
+
+    return ['success' => true];
+}
 
 /**
  * Bulk Update designations STD Headcounts
@@ -5266,112 +5436,80 @@ function handleBulkUpdateDesignationStdHC($input) {
         $targetUserId = $loggedInUserId;
     }
 
+    if (in_array($targetUserId, [16, 37], true)) {
+        echo json_encode([
+            'success' => false,
+            'message' => 'Master headcounts are calculated from subadmin headcounts and cannot be edited directly.'
+        ]);
+        return;
+    }
+
     if (empty($items)) {
         echo json_encode(['success' => false, 'message' => 'No items to save']);
         return;
     }
 
     $groups = [];
+
     foreach ($items as $item) {
         $deptId = intval($item['dept_id']);
         $desigId = intval($item['designation_id']);
         $locationId = intval($item['location_id']);
-        
-        if ($locationId > 0) { // Replaced continue with if block
-            $hc = intval($item['std_hc']);
 
+        if ($locationId > 0) {
             $key = $deptId . '_' . $locationId;
+
             if (!isset($groups[$key])) {
                 $groups[$key] = [
                     'deptId' => $deptId,
                     'locationId' => $locationId,
-                    'items' => [],
-                    'batchTotal' => 0
+                    'items' => []
                 ];
             }
-            $groups[$key]['items'][$desigId] = $hc;
-            $groups[$key]['batchTotal'] += $hc;
+
+            $groups[$key]['items'][$desigId] = intval($item['std_hc']);
         }
     }
 
-    foreach ($groups as $key => $group) {
-        $deptId = $group['deptId'];
-        $locationId = $group['locationId'];
-
-        foreach ($group['items'] as $desigId => $hc) {
-            $checkSql = "SELECT Id FROM DepartmentDesignationLocationHeadCount WHERE UserId = ? AND DepartmentId = ? AND DesignationId = ? AND LocationId = ?";
-
-            $checkStmt = sqlsrv_query($sqlConn, $checkSql, [$targetUserId, $deptId, $desigId, $locationId]);
-            
-            $existingRow = null;
-            if ($checkStmt) {
-                $existingRow = sqlsrv_fetch_array($checkStmt, SQLSRV_FETCH_ASSOC);
-                sqlsrv_free_stmt($checkStmt);
-            }
-
-            if ($existingRow) {
-                $sql = "UPDATE DepartmentDesignationLocationHeadCount SET StandardHeadCount = ?, UpdatedOn = GETDATE() WHERE UserId = ? AND DepartmentId = ? AND DesignationId = ? AND LocationId = ?";
-                $params = [$hc, $targetUserId, $deptId, $desigId, $locationId];
-            } else {
-                $sql = "INSERT INTO DepartmentDesignationLocationHeadCount (UserId, DepartmentId, DesignationId, LocationId, StandardHeadCount, CreatedOn) VALUES (?, ?, ?, ?, ?, GETDATE())";
-                $params = [$targetUserId, $deptId, $desigId, $locationId, $hc];
-            }
-            
-            $saveStmt = sqlsrv_query($sqlConn, $sql, $params);
-
-            if ($saveStmt === false) {
-                echo json_encode([
-                    'success' => false,
-                    'message' => 'Failed to save designation STD HC.',
-                    'errors' => sqlsrv_errors(SQLSRV_ERR_ERRORS)
-                ]);
-                return;
-            }
-            sqlsrv_free_stmt($saveStmt);
-        }
-
-        $totalStdHC = 0;
-
-        $sqlTotal = "SELECT ISNULL(SUM(StandardHeadCount), 0) AS TotalHC FROM DepartmentDesignationLocationHeadCount WHERE UserId = ? AND DepartmentId = ? AND LocationId = ?";
-
-        $stmtTotal = sqlsrv_query($sqlConn, $sqlTotal, [$targetUserId, $deptId, $locationId]);
-
-        if ($rowTotal = sqlsrv_fetch_array($stmtTotal, SQLSRV_FETCH_ASSOC)) {
-            $totalStdHC = intval($rowTotal['TotalHC']);
-        }
-        if ($stmtTotal) sqlsrv_free_stmt($stmtTotal);
-        
-        $checkDeptSql = "SELECT Id FROM DepartmentLocationHeadCount WHERE UserId = ? AND DepartmentId = ? AND LocationId = ?";
-
-        $checkDeptStmt = sqlsrv_query($sqlConn, $checkDeptSql, [$targetUserId, $deptId, $locationId]);
-        
-        $deptRow = null;
-        if ($checkDeptStmt) {
-            $deptRow = sqlsrv_fetch_array($checkDeptStmt, SQLSRV_FETCH_ASSOC);
-            sqlsrv_free_stmt($checkDeptStmt);
-        }
-
-        if ($deptRow) {
-            $stmtDept = sqlsrv_query($sqlConn, "UPDATE DepartmentLocationHeadCount SET StandardHeadCount = ?, UpdatedOn = GETDATE() WHERE UserId = ? AND DepartmentId = ? AND LocationId = ?", [$totalStdHC, $targetUserId, $deptId, $locationId]);
-        } else {
-            $stmtDept = sqlsrv_query($sqlConn, "INSERT INTO DepartmentLocationHeadCount (UserId, DepartmentId, LocationId, StandardHeadCount, CreatedOn) VALUES (?, ?, ?, ?, GETDATE())", [$targetUserId, $deptId, $locationId, $totalStdHC]);
-        }
-        if ($stmtDept) sqlsrv_free_stmt($stmtDept);
+    if (!sqlsrv_begin_transaction($sqlConn)) {
+        echo json_encode([
+            'success' => false,
+            'message' => 'Failed to start headcount update transaction.',
+            'errors' => sqlsrv_errors(SQLSRV_ERR_ERRORS)
+        ]);
+        return;
     }
 
-    // if ($targetUserId !== 16) {
-    //     $recalculationResult = recalculateMasterHeadcount($sqlConn);
+    foreach ($groups as $group) {
+        $result = saveDesignationHeadcountGroup($sqlConn, $targetUserId, $group['deptId'], $group['locationId'], $group['items']);
 
-    //     if ($recalculationResult === false) {
-    //         error_log("Global master headcount recalculation failed.");
+        if (!$result['success']) {
+            sqlsrv_rollback($sqlConn);
+            echo json_encode($result);
+            return;
+        }
+    }
 
-    //         echo json_encode([
-    //             'success' => false,
-    //             'message' => 'Headcount saved, but master headcount recalculation failed.'
-    //         ]);
-    //         return;
-    //     }
-    // }
+    if (!empty($groups) && recalculateMasterHeadcount($sqlConn) === false) {
+        sqlsrv_rollback($sqlConn);
+        echo json_encode([
+            'success' => false,
+            'message' => 'Headcounts were not saved because master headcount recalculation failed.'
+        ]);
+        return;
+    }
+
+    if (!sqlsrv_commit($sqlConn)) {
+        $errors = sqlsrv_errors(SQLSRV_ERR_ERRORS);
+        sqlsrv_rollback($sqlConn);
+
+        echo json_encode([
+            'success' => false,
+            'message' => 'Failed to commit headcount update.',
+            'errors' => $errors
+        ]);
+        return;
+    }
 
     echo json_encode([
         'success' => true,
