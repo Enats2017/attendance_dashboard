@@ -7,7 +7,9 @@
     const methods = {
         async _initSortOrderTab(model) {
             const contentEl = document.getElementById("sort-order-content");
-            if (!contentEl) return;
+            if (!contentEl) {
+                return;
+            }
 
             const [compRes, deptRes, desigRes, locRes] = await Promise.all([
                 model.fetchCompaniesOrder(),
@@ -16,7 +18,9 @@
                 model.fetchLocationsOrder()
             ]);
 
-            if (!document.body.contains(contentEl)) return;
+            if (!document.body.contains(contentEl)) {
+                return;
+            }
 
             if (!compRes.success || !deptRes.success || !desigRes.success || !locRes.success) {
                 contentEl.innerHTML = `
@@ -355,11 +359,15 @@
                 const dec = item.querySelector(".btn-dec");
                 const inc = item.querySelector(".btn-inc");
                 const input = item.querySelector(".sort-order-input");
-                if (!input) return;
+                if (!input) {
+                    return;
+                }
 
                 dec.addEventListener("click", () => {
                     const val = input.value === "" ? null : parseInt(input.value);
-                    if (val === null) return;
+                    if (val === null) {
+                        return;
+                    }
                     input.value = Math.max(1, val - 1);
                 });
 
@@ -374,7 +382,9 @@
                 btn.addEventListener("click", () => {
                     const item = btn.closest(".sort-order-item");
                     const input = item.querySelector(".sort-order-input");
-                    if (input) input.value = "";
+                    if (input) {
+                        input.value = "";
+                    }
                 });
             });
 
@@ -382,7 +392,9 @@
             const attachSearchFilter = (searchInputId, listContainerId) => {
                 const searchInput = document.getElementById(searchInputId);
                 const listContainer = document.getElementById(listContainerId);
-                if (!searchInput || !listContainer) return;
+                if (!searchInput || !listContainer) {
+                    return;
+                }
 
                 searchInput.addEventListener("input", () => {
                     const term = searchInput.value.trim().toLowerCase();
@@ -410,7 +422,9 @@
                     const orderA = a.input && a.input.value !== "" ? Number(a.input.value) : Infinity;
                     const orderB = b.input && b.input.value !== "" ? Number(b.input.value) : Infinity;
 
-                    if (orderA !== orderB) return orderA - orderB;
+                    if (orderA !== orderB) {
+                        return orderA - orderB;
+                    }
 
                     const nameA = a.item.querySelector(".sort-order-item-name")?.textContent.trim() || "";
                     const nameB = b.item.querySelector(".sort-order-item-name")?.textContent.trim() || "";
@@ -420,7 +434,9 @@
 
                 entries.forEach(({ item, input }) => {
                     listContainer.appendChild(item);
-                    if (input) input.dataset.originalOrder = input.value;
+                    if (input) {
+                        input.dataset.originalOrder = input.value;
+                    }
                 });
             };
 
@@ -428,7 +444,9 @@
                 const assignedOrders = new Set();
 
                 for (const input of inputs) {
-                    if (input.value === "") continue;
+                    if (input.value === "") {
+                        continue;
+                    }
 
                     const sortOrder = parseInt(input.value, 10);
                     if (assignedOrders.has(sortOrder)) {
@@ -446,7 +464,9 @@
             // ---- Ordered sort (insert & shift) ----
             const performOrderedSort = (listContainerId, inputSelector) => {
                 const listContainer = document.getElementById(listContainerId);
-                if (!listContainer) return;
+                if (!listContainer) {
+                    return;
+                }
 
                 const items = Array.from(listContainer.querySelectorAll(".sort-order-item"));
                 const entries = items.map((item) => ({
@@ -470,21 +490,25 @@
                     const oldOrderValue = movedInput.dataset.originalOrder || "";
                     const oldOrder = oldOrderValue !== "" ? Number(oldOrderValue) : null;
 
-                    if (newOrder !== null) entries.forEach(({ input }) => {
-                        if (!input || input === movedInput || input.value === "") return;
-
-                        const currentOrder = Number(input.value);
-
-                        if (oldOrder === null && currentOrder >= newOrder) {
-                            input.value = currentOrder + 1;
-                        } else if (oldOrder !== null && newOrder < oldOrder
-                            && currentOrder >= newOrder && currentOrder < oldOrder) {
-                            input.value = currentOrder + 1;
-                        } else if (oldOrder !== null && newOrder > oldOrder
-                            && currentOrder > oldOrder && currentOrder <= newOrder) {
-                            input.value = currentOrder - 1;
-                        }
-                    });
+                    if (newOrder !== null) {
+                        entries.forEach(({ input }) => {
+                            if (!input || input === movedInput || input.value === "") {
+                                return;
+                            }
+    
+                            const currentOrder = Number(input.value);
+    
+                            if (oldOrder === null && currentOrder >= newOrder) {
+                                input.value = currentOrder + 1;
+                            } else if (oldOrder !== null && newOrder < oldOrder
+                                && currentOrder >= newOrder && currentOrder < oldOrder) {
+                                input.value = currentOrder + 1;
+                            } else if (oldOrder !== null && newOrder > oldOrder
+                                && currentOrder > oldOrder && currentOrder <= newOrder) {
+                                input.value = currentOrder - 1;
+                            }
+                        });
+                    }
                 }
 
                 sortOrderEntries(listContainer, inputSelector);
@@ -517,7 +541,9 @@
 
             document.getElementById("btn-save-companies").addEventListener("click", async () => {
                 const inputs = contentEl.querySelectorAll(".company-order-input");
-                if (hasDuplicateSortOrders(inputs)) return;
+                if (hasDuplicateSortOrders(inputs)) {
+                    return;
+                }
 
                 this.showOverlay("Saving company order...");
                 const res = await model.saveCompaniesOrder(collectItems(inputs));
@@ -534,7 +560,9 @@
 
             document.getElementById("btn-save-departments").addEventListener("click", async () => {
                 const inputs = contentEl.querySelectorAll(".dept-order-input");
-                if (hasDuplicateSortOrders(inputs)) return;
+                if (hasDuplicateSortOrders(inputs)) {
+                    return;
+                }
 
                 this.showOverlay("Saving department order...");
                 const res = await model.saveDepartmentsOrder(collectItems(inputs));
@@ -551,7 +579,9 @@
 
             document.getElementById("btn-save-designations").addEventListener("click", async () => {
                 const inputs = contentEl.querySelectorAll(".designation-order-input");
-                if (hasDuplicateSortOrders(inputs)) return;
+                if (hasDuplicateSortOrders(inputs)) {
+                    return;
+                }
 
                 this.showOverlay("Saving designation order...");
                 const res = await model.saveDesignationGlobalOrder(collectItems(inputs));
@@ -571,7 +601,9 @@
 
             document.getElementById("btn-save-locations").addEventListener("click", async () => {
                 const inputs = contentEl.querySelectorAll(".location-order-input");
-                if (hasDuplicateSortOrders(inputs)) return;
+                if (hasDuplicateSortOrders(inputs)) {
+                    return;
+                }
 
                 this.showOverlay("Saving location order...");
                 const res = await model.saveLocationsOrder(collectItems(inputs));

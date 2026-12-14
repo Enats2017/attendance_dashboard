@@ -60,13 +60,17 @@
     const methods = {
         async _initCustomLocationGroupsTab(model) {
             const contentEl = document.getElementById("custom-location-groups-content");
-            if (!contentEl) return;
+            if (!contentEl) {
+                return;
+            }
 
             this._clgModel = model;
 
             const locRes = typeof model.fetchActiveLocations === "function" ? await model.fetchActiveLocations() : await model.fetchLocationsOrder();
 
-            if (!document.body.contains(contentEl)) return;
+            if (!document.body.contains(contentEl)) {
+                return;
+            }
 
             if (!locRes || !locRes.success) {
                 contentEl.innerHTML = `
@@ -139,7 +143,9 @@
 
         async _loadCustomLocationGroups() {
             const state = this._clgState;
-            if (!state) return;
+            if (!state) {
+                return;
+            }
 
             const body = document.getElementById("clg-table-body");
             if (body) {
@@ -148,7 +154,9 @@
 
             const res = await this._clgModel.fetchCustomLocationGroups();
             const tableBody = document.getElementById("clg-table-body");
-            if (!tableBody) return;
+            if (!tableBody) {
+                return;
+            }
 
             if (!res || !res.success) {
                 state.groups = [];
@@ -173,7 +181,9 @@
         _renderCustomLocationGroupsTable() {
             const state = this._clgState;
             const body = document.getElementById("clg-table-body");
-            if (!state || !body) return;
+            if (!state || !body) {
+                return;
+            }
 
             const q = state.search.trim().toLowerCase();
             const filtered = q
@@ -343,7 +353,9 @@
 
             grid.addEventListener("change", (e) => {
                 const item = e.target.closest(".clg-loc-item");
-                if (item) paint(item);
+                if (item) {
+                    paint(item);
+                }
                 updateCount();
             });
 
@@ -353,14 +365,18 @@
                 grid.querySelectorAll(".clg-loc-item").forEach((item) => {
                     const show = (item.dataset.name || "").includes(q);
                     item.style.display = show ? "flex" : "none";
-                    if (show) visible++;
+                    if (show) {
+                        visible++;
+                    }
                 });
                 document.getElementById("clg-no-results").style.display = (visible === 0 && q) ? "block" : "none";
             });
 
             const setVisible = (checked) => {
                 grid.querySelectorAll(".clg-loc-item").forEach((item) => {
-                    if (item.style.display === "none") return;
+                    if (item.style.display === "none") {
+                        return;
+                    }
                     item.querySelector(".clg-loc-cb").checked = checked;
                     paint(item);
                 });
@@ -373,7 +389,11 @@
             document.getElementById("clg-modal-x").addEventListener("click", () => this._closeCustomLocationGroupModal());
             document.getElementById("clg-cancel-btn").addEventListener("click", () => this._closeCustomLocationGroupModal());
             document.getElementById("clg-save-btn").addEventListener("click", () => this._saveCustomLocationGroupModal(groupId));
-            overlay.onclick = (e) => { if (e.target === overlay) this._closeCustomLocationGroupModal(); };
+            overlay.onclick = (e) => {
+                if (e.target === overlay) {
+                    this._closeCustomLocationGroupModal();
+                }
+            };
 
             updateCount();
             document.getElementById("clg-group-name").focus();
@@ -381,12 +401,16 @@
 
         _closeCustomLocationGroupModal() {
             const overlay = document.getElementById("clg-modal-overlay");
-            if (overlay) overlay.remove();
+            if (overlay) {
+                overlay.remove();
+            }
         },
 
         async _saveCustomLocationGroupModal(groupId) {
             const state = this._clgState;
-            if (!state) return;
+            if (!state) {
+                return;
+            }
 
             const name = document.getElementById("clg-group-name").value.trim();
             const locationIds = Array.from(
@@ -432,13 +456,19 @@
         // ─────────────────────────────────────────────
         async _setCustomLocationGroupStatus(groupId, status) {
             const state = this._clgState;
-            if (!state) return;
+            if (!state) {
+                return;
+            }
 
             const group = state.groups.find((g) => g.id === Number(groupId));
-            if (!group) return;
+            if (!group) {
+                return;
+            }
 
             const activate = Number(status) === 1;
-            if (!confirm(`${activate ? "Activate" : "Deactivate"} group "${group.name}"?`)) return;
+            if (!confirm(`${activate ? "Activate" : "Deactivate"} group "${group.name}"?`)) {
+                return;
+            }
 
             this.showOverlay(`${activate ? "Activating" : "Deactivating"} group...`);
             const res = await this._clgModel.setCustomLocationGroupStatus(group.id, activate ? 1 : 0);

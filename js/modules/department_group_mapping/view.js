@@ -25,7 +25,9 @@
 
     async _initDeptGroupMappingTab(model) {
         const contentEl = document.getElementById("dept-group-mapping-content");
-        if (!contentEl) return;
+        if (!contentEl) {
+            return;
+        }
 
         this._dgmModel = model;
         const isMaster = !!(window.HRMS_USER && window.HRMS_USER.isMaster);
@@ -37,7 +39,9 @@
             subAdminList = (model.state.subAdminList || []).filter((user) => Number(user.id) !== ownId);
         }
 
-        if (!document.body.contains(contentEl)) return;
+        if (!document.body.contains(contentEl)) {
+            return;
+        }
 
         const previousState = this._dgmState || {};
         this._dgmState = {
@@ -108,7 +112,9 @@
 
     async _loadDeptGroups() {
         const state = this._dgmState;
-        if (!state) return;
+        if (!state) {
+            return;
+        }
 
         const body = document.getElementById("dgm-table-body");
         if (body) {
@@ -117,7 +123,9 @@
 
         const result = await this._dgmModel.fetchDepartmentGroups(state.targetUserId);
         const tableBody = document.getElementById("dgm-table-body");
-        if (!tableBody) return;
+        if (!tableBody) {
+            return;
+        }
 
         if (!result || !result.success) {
             state.groups = [];
@@ -141,7 +149,9 @@
     _renderDeptGroupTable() {
         const state = this._dgmState;
         const body = document.getElementById("dgm-table-body");
-        if (!state || !body) return;
+        if (!state || !body) {
+            return;
+        }
 
         const filtered = state.groups;
         const totalPages = Math.max(1, Math.ceil(filtered.length / state.pageSize));
@@ -191,18 +201,24 @@
     },
 
     _dgmGoToPage(page) {
-        if (!this._dgmState) return;
+        if (!this._dgmState) {
+            return;
+        }
         this._dgmState.page = page;
         this._renderDeptGroupTable();
     },
 
     async _openDeptGroupModal(groupId = 0) {
         const state = this._dgmState;
-        if (!state) return;
+        if (!state) {
+            return;
+        }
 
         groupId = Number(groupId) || 0;
         const group = groupId ? state.groups.find((item) => item.id === groupId) : null;
-        if (groupId && !group) return;
+        if (groupId && !group) {
+            return;
+        }
 
         this.showOverlay(groupId ? "Loading group..." : "Loading departments...");
         const result = await this._dgmModel.fetchGroupDepartments(groupId, state.targetUserId);
@@ -286,7 +302,9 @@
 
         grid.addEventListener("change", (event) => {
             const item = event.target.closest(".dgm-dept-item");
-            if (item) paintItem(item);
+            if (item) {
+                paintItem(item);
+            }
             updateCount();
         });
 
@@ -296,16 +314,22 @@
             grid.querySelectorAll(".dgm-dept-item").forEach((item) => {
                 const show = (item.dataset.name || "").includes(query);
                 item.style.display = show ? "flex" : "none";
-                if (show) visible++;
+                if (show) {
+                    visible++;
+                }
             });
             document.getElementById("dgm-no-results").style.display = (visible === 0 && query && departments.length) ? "block" : "none";
         });
 
         const setVisible = (checked) => {
             grid.querySelectorAll(".dgm-dept-item").forEach((item) => {
-                if (item.style.display === "none") return;
+                if (item.style.display === "none") {
+                    return;
+                }
                 const checkbox = item.querySelector(".dgm-dept-cb");
-                if (checkbox.disabled) return;
+                if (checkbox.disabled) {
+                    return;
+                }
                 checkbox.checked = checked;
                 paintItem(item);
             });
@@ -318,7 +342,9 @@
         document.getElementById("dgm-cancel-btn").addEventListener("click", () => this._closeDeptGroupModal());
         document.getElementById("dgm-save-btn").addEventListener("click", () => this._saveDeptGroupModal(groupId));
         overlay.onclick = (event) => {
-            if (event.target === overlay) this._closeDeptGroupModal();
+            if (event.target === overlay) {
+                this._closeDeptGroupModal();
+            }
         };
         updateCount();
         document.getElementById("dgm-group-name").focus();
@@ -326,12 +352,16 @@
 
     _closeDeptGroupModal() {
         const overlay = document.getElementById("dgm-modal-overlay");
-        if (overlay) overlay.remove();
+        if (overlay) {
+            overlay.remove();
+        }
     },
 
     async _saveDeptGroupModal(groupId) {
         const state = this._dgmState;
-        if (!state) return;
+        if (!state) {
+            return;
+        }
 
         const name = document.getElementById("dgm-group-name").value.trim();
         const existingGroup = state.groups.find((group) => group.id === groupId);
@@ -376,13 +406,19 @@
 
     async _setDeptGroupStatus(groupId, status) {
         const state = this._dgmState;
-        if (!state) return;
+        if (!state) {
+            return;
+        }
 
         const group = state.groups.find((item) => item.id === Number(groupId));
-        if (!group) return;
+        if (!group) {
+            return;
+        }
         const activate = Number(status) === 1;
         const action = activate ? "activate" : "deactivate";
-        if (!confirm(`${action.charAt(0).toUpperCase() + action.slice(1)} group "${group.name}"?`)) return;
+        if (!confirm(`${action.charAt(0).toUpperCase() + action.slice(1)} group "${group.name}"?`)) {
+            return;
+        }
 
         this.showOverlay(`${activate ? "Activating" : "Deactivating"} group...`);
         const result = await this._dgmModel.setDepartmentGroupStatus(group.id, activate ? 1 : 0, state.targetUserId);

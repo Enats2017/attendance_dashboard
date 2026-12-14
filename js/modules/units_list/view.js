@@ -96,12 +96,16 @@
 
         _reRenderUnitsListPage(page) {
             const container = document.querySelector(".tab-pane-container");
-            if (container) container.innerHTML = this._renderUnitsListTable(page);
+            if (container) {
+                container.innerHTML = this._renderUnitsListTable(page);
+            }
         },
 
         _showUnitDetailsModal(name) {
             const unit = (this._currentUnitsList || []).find(u => u.name === name);
-            if (!unit) return;
+            if (!unit) {
+                return;
+            }
 
             let overlay = document.getElementById("unit-detail-overlay");
             if (!overlay) {
@@ -136,17 +140,25 @@
             `;
 
             overlay.classList.add("active");
-            overlay.onclick = (e) => { if (e.target === overlay) this._closeUnitDetailsModal(); };
+            overlay.onclick = (e) => {
+                if (e.target === overlay) {
+                    this._closeUnitDetailsModal();
+                }
+            };
         },
 
         _closeUnitDetailsModal() {
             const overlay = document.getElementById("unit-detail-overlay");
-            if (overlay) overlay.classList.remove("active");
+            if (overlay) {
+                overlay.classList.remove("active");
+            }
         },
 
         _bindUnitsListSelect() {
             const select = document.getElementById("units-list-select");
-            if (!select) return;
+            if (!select) {
+                return;
+            }
             select.addEventListener("change", (e) => {
                 const container = document.querySelector(".tab-pane-container");
                 if (container) {

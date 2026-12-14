@@ -86,40 +86,6 @@
             }
         },
 
-
-        // Deactivate a department group
-        async deleteDepartmentGroup(groupId, targetUserId = null) {
-            try {
-                const url = new URL(window.APP_CONFIG.API_URL, window.location.origin);
-
-                url.searchParams.set('action', 'delete_department_group');
-
-                const payload = {
-                    action: 'delete_department_group',
-                    groupId
-                };
-
-                if (targetUserId) {
-                    payload.targetUserId = targetUserId;
-                }
-
-                const response = await fetch(url.toString(), {
-                    method: 'POST',
-                    credentials: 'include',
-                    headers: {
-                        'Content-Type': 'application/json'
-                    },
-                    body: JSON.stringify(payload)
-                });
-
-                return await response.json();
-
-            } catch (error) {
-                console.error('Delete Department Group Error:', error);
-                return { success: false, message: error.message };
-            }
-        },
-
         async setDepartmentGroupStatus(groupId, status, targetUserId = null) {
             try {
                 const url = new URL(window.APP_CONFIG.API_URL, window.location.origin);

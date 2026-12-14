@@ -253,7 +253,9 @@ var Charts = (function () {
     function donut(id, labels, series, title, onDataClick) {
         destroy(id);
         var el = document.getElementById(id);
-        if (!el) return;
+        if (!el) {
+            return;
+        }
 
         var total = series.reduce(function (a, b) {
             return a + b;
@@ -389,7 +391,9 @@ var Charts = (function () {
                       onDataClick(categories[cfg.dataPointIndex], cfg.dataPointIndex, cfg.seriesIndex);
                   },
                   markerClick: function (e, ctx, cfg) {
-                      if (onDataClick) onDataClick(categories[cfg.dataPointIndex], cfg.dataPointIndex, cfg.seriesIndex);
+                      if (onDataClick) {
+                          onDataClick(categories[cfg.dataPointIndex], cfg.dataPointIndex, cfg.seriesIndex);
+                      }
                   },
               }
             : {};

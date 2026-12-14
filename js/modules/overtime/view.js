@@ -345,7 +345,9 @@ class OvertimeView {
     }
 
     _formatCsvDate(value) {
-        if (!value) return "";
+        if (!value) {
+            return "";
+        }
         const [y, m, d] = String(value).slice(0, 10).split("-");
         const months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
         const monthName = months[parseInt(m, 10) - 1];
@@ -353,13 +355,19 @@ class OvertimeView {
     }
 
     _calculateAge(dob) {
-        if (!dob) return "";
+        if (!dob) {
+            return "";
+        }
         const birth = new Date(String(dob).slice(0, 10) + "T00:00:00");
-        if (isNaN(birth.getTime())) return "";
+        if (isNaN(birth.getTime())) {
+            return "";
+        }
         const today = new Date();
         let age = today.getFullYear() - birth.getFullYear();
         const m = today.getMonth() - birth.getMonth();
-        if (m < 0 || (m === 0 && today.getDate() < birth.getDate())) age--;
+        if (m < 0 || (m === 0 && today.getDate() < birth.getDate())) {
+            age--;
+        }
         return age;
     }
 

@@ -92,32 +92,97 @@
     <script src="js/config.js"></script>
     <script src="js/charts.js"></script>
 
-    <!-- MVC Architecture -->
+    <!-- Core MVC (shared model + view; must load before modules) -->
     <script src="js/model.js"></script>
     <script src="js/view.js"></script>
 
-    <!-- Overtime module -->
-    <script src="js/modules/Overtime/model.js"></script>
-    <script src="js/modules/Overtime/view.js"></script>
+    <!-- Tab modules (sidebar order). Each extends AttendanceModel / AttendanceView. -->
+    <!-- Dashboard -->
+    <script src="js/modules/dashboard/model.js"></script>
+    <script src="js/modules/dashboard/view.js"></script>
 
-    <!-- Unit List module -->
-    <script src="js/modules/units_list/model.js"></script>
+    <!-- Units List -->
     <script src="js/modules/units_list/view.js"></script>
 
-    <!-- Department-Designation mapping module -->
-    <script src="js/modules/Designation_Mapping/model.js"></script>
-    <script src="js/modules/Designation_Mapping/view.js"></script>
+    <!-- Dept-Designation Mapping -->
+    <script src="js/modules/designation_mapping/model.js"></script>
+    <script src="js/modules/designation_mapping/view.js"></script>
 
-    <!-- Department Group Mapping Module -->
-    <script src="js/modules/Department_Group_Mapping/model.js"></script>
-    <script src="js/modules/Department_Group_Mapping/view.js"></script>
-
+    <!-- Custom Location Groups -->
     <script src="js/modules/custom_location_groups/model.js"></script>
     <script src="js/modules/custom_location_groups/view.js"></script>
 
-    <!-- Sort order module  -->
-    <script src="js/modules/sortorder/model.js"></script>
-    <script src="js/modules/sortorder/view.js"></script>
+    <!-- Dept Group Mapping -->
+    <script src="js/modules/department_group_mapping/model.js"></script>
+    <script src="js/modules/department_group_mapping/view.js"></script>
+
+    <!-- Attendance Logs -->
+    <script src="js/modules/attendance_logs/view.js"></script>
+
+    <!-- Overtime -->
+    <script src="js/modules/overtime/model.js"></script>
+    <script src="js/modules/overtime/view.js"></script>
+
+    <!-- Age Analysis -->
+    <script src="js/modules/age_analysis/view.js"></script>
+
+    <!-- Company Stats -->
+    <script src="js/modules/company_stats/view.js"></script>
+
+    <!-- Department Stats -->
+    <script src="js/modules/department_stats/view.js"></script>
+
+    <!-- Gender Split -->
+    <script src="js/modules/gender_split/view.js"></script>
+
+    <!-- Late In -->
+    <script src="js/modules/late_in/model.js"></script>
+    <script src="js/modules/late_in/view.js"></script>
+
+    <!-- Early Out -->
+    <script src="js/modules/early_out/model.js"></script>
+    <script src="js/modules/early_out/view.js"></script>
+
+    <!-- Night Shift -->
+    <script src="js/modules/night_shift/view.js"></script>
+
+    <!-- Designation Stats -->
+    <script src="js/modules/designation_stats/view.js"></script>
+
+    <!-- Shift Stats -->
+    <script src="js/modules/shift_stats/view.js"></script>
+
+    <!-- Manual Punches -->
+    <script src="js/modules/manual_punches/model.js"></script>
+    <script src="js/modules/manual_punches/view.js"></script>
+
+    <!-- Staff -->
+    <script src="js/modules/staff/view.js"></script>
+
+    <!-- Workmen -->
+    <script src="js/modules/workmen/view.js"></script>
+
+    <!-- Resigned Employees / New Joined -->
+    <script src="js/modules/join_exit/view.js"></script>
+
+    <!-- Critical Alerts -->
+    <script src="js/modules/critical_alerts/model.js"></script>
+    <script src="js/modules/critical_alerts/view.js"></script>
+
+    <!-- Employee Data Alerts -->
+    <script src="js/modules/data_quality/model.js"></script>
+    <script src="js/modules/data_quality/view.js"></script>
+
+    <!-- Designations Order -->
+    <script src="js/modules/designation_order/view.js"></script>
+
+    <!-- Designation Families -->
+    <script src="js/modules/designation_families/model.js"></script>
+    <script src="js/modules/designation_families/view.js"></script>
+
+    <!-- Sort Order Settings -->
+    <script src="js/modules/sort_order/model.js"></script>
+    <script src="js/modules/sort_order/view.js"></script>
 
     <!-- controller  -->
     <script src="js/controller.js"></script>

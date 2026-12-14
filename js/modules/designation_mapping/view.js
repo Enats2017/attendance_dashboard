@@ -20,7 +20,9 @@
         },
     async _initDeptDesignationMappingTab(model, selectedUserId = null) {
         const contentEl = document.getElementById("dept-designation-mapping-content");
-        if (!contentEl) return;
+        if (!contentEl) {
+            return;
+        }
         
         this._ddmModel = model;
         const isMaster = !!model.state.isMaster;
@@ -204,10 +206,14 @@
 
     _renderDeptDesigMappingCheckboxes(deptId) {
         const data = this._currentDeptDesigMappingData;
-        if (!data) return;
+        if (!data) {
+            return;
+        }
         const { departments, designations, mappingByDept, targetUserId } = data;
         const department = departments.find(d => Number(d.id) === Number(deptId));
-        if (!department) return;
+        if (!department) {
+            return;
+        }
 
         const existing = mappingByDept[deptId] || [];
         const existingMap = {};
@@ -238,7 +244,9 @@
 
         const renderParentChildMapping = () => {
             const container = document.getElementById("ddm-parent-child-container");
-            if (!container) return;
+            if (!container) {
+                return;
+            }
             const checkedIds = Array.from(mainContainer.querySelectorAll(".ddm-checkbox:checked")).map(cb => Number(cb.value));
             const assignedDesignations = designations.filter(d => checkedIds.includes(Number(d.id)));
 
@@ -315,7 +323,9 @@
                     ${
                         existing.map(m => {
                             const des = designations.find(d => Number(d.id) === Number(m.designationId));
-                            if (!des) return "";
+                            if (!des) {
+                                return "";
+                            }
                             return `
                                 <div style="display:flex; align-items:center; gap:8px; background:#eef2ff; color:#4f46e5; padding:8px 14px; border-radius:20px; font-size:13px; font-weight:600;">
                                     <span>${this._escapeAttr(des.name)}</span>

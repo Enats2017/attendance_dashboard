@@ -86,7 +86,9 @@
 
                 const safeJson = async (response) => {
                     const text = await response.text();
-                    if (!text || text.trim() === '') return [];
+                    if (!text || text.trim() === '') {
+                        return [];
+                    }
                     try {
                         return JSON.parse(text);
                     } catch (e) {
@@ -143,6 +145,25 @@
             } catch (error) {
                 console.error("Fallback Fetch Locations Order Error:", error);
                 return { success: false, data: [] };
+            }
+        }
+
+        async fetchSubAdmins() {
+            if (this.state.subAdminList) {
+                return { success: true };
+            }
+            try {
+                const url = new URL(window.APP_CONFIG.API_URL, window.location.origin);
+                url.searchParams.set('action', 'get_subadmins');
+                const response = await fetch(url.toString(), { credentials: 'include' });
+                const data = await response.json();
+                this.state.subAdminList = (data.success ? data.data : []) || [];
+                this._commit();
+                return data;
+            } catch (error) {
+                console.error('Fetch SubAdmins Error:', error);
+                this.state.subAdminList = [];
+                return { success: false };
             }
         }
 
@@ -362,7 +383,9 @@
 
             const logs = data.attendanceLogs.filter(log => {
                 const emp = empMap[log.empId];
-                if (!emp) return false;
+                if (!emp) {
+                    return false;
+                }
                 if (filters.gender !== 'All' && emp.gender !== filters.gender) {
                     return false;
                 }
@@ -394,15 +417,21 @@
 
 
         _toMinutes(timeStr) {
-            if (!timeStr) return null;
+            if (!timeStr) {
+                return null;
+            }
 
             const parts = String(timeStr).split(':');
-            if (parts.length < 2) return null;
+            if (parts.length < 2) {
+                return null;
+            }
 
             const h = parseInt(parts[0], 10);
             const m = parseInt(parts[1], 10);
 
-            if (isNaN(h) || isNaN(m)) return null;
+            if (isNaN(h) || isNaN(m)) {
+                return null;
+            }
 
             return h * 60 + m;
         }
@@ -411,8 +440,12 @@
             const start = this._toMinutes(startTime);
             const end = this._toMinutes(endTime);
 
-            if (start === null || end === null) return false;
-            if (start === end) return false;
+            if (start === null || end === null) {
+                return false;
+            }
+            if (start === end) {
+                return false;
+            }
 
             return end < start;
         }
@@ -484,159 +517,55 @@
 
         getAgeGroup(dob) {
             const age = this.getAge(dob);
-            if (age < 18) return 'Under 18';
-            if (age < 25) return 'Under 25';
-            if (age < 35) return '25–34';
-            if (age < 45) return '35–44';
-            if (age < 55) return '45–54';
-            if (age < 60) return '55–59';
+            if (age < 18) {
+                return 'Under 18';
+            }
+            if (age < 25) {
+                return 'Under 25';
+            }
+            if (age < 35) {
+                return '25–34';
+            }
+            if (age < 45) {
+                return '35–44';
+            }
+            if (age < 55) {
+                return '45–54';
+            }
+            if (age < 60) {
+                return '55–59';
+            }
             return '60+';
         }
 
 
-        findNoPunchEmployees() {
-            const { filters } = this.state;
-            const { logs, emps } = this.getFilteredData();
-            const statusKeyMap = this._buildStatusKeyMap(logs);
-
-            const result = [];
-            emps.forEach(emp => {
-                const doj = emp.doj ? String(emp.doj).slice(0, 10) : null;
-                const dor = emp.dor ? String(emp.dor).slice(0, 10) : null;
-                const effectiveStartDate = doj && doj > filters.dateFrom ? doj : filters.dateFrom;
-                const effectiveEndDate = dor && dor < filters.dateTo ? dor : filters.dateTo;
-
-                if (effectiveStartDate > effectiveEndDate) {
-                    return;
-                }
-
-                const allDates = this._getDateRangeUTC(effectiveStartDate, effectiveEndDate);
-
-                let noPunchDays = 0;
-                const noPunchLogs = [];
-                allDates.forEach((dt, index) => {
-                    const key = `${emp.id}_${dt}`;
-                    const status = statusKeyMap[key] || "absent";
-
-                    if (status === "absent") {
-                        noPunchDays++;
-                        noPunchLogs.push({
-                            date: dt,
-                            status: status
-                        });
-                        return;
-                    }
-
-                    if (status === "weeklyOff") {
-                        const previousDate = allDates[index - 1];
-                        const nextDate = allDates[index + 1];
-                        const previousStatus = previousDate ? statusKeyMap[`${emp.id}_${previousDate}`] || "absent" : null;
-                        const nextStatus = nextDate ? statusKeyMap[`${emp.id}_${nextDate}`] || "absent" : null;
-                        const isSandwich = previousStatus === "absent" && nextStatus === "absent";
-                        if (isSandwich) {
-                            noPunchDays++;
-                            noPunchLogs.push({
-                                date: dt,
-                                status: status
-                            });
-                        }
-                    }
-                });
-
-                if (noPunchDays >= 5) {
-                    result.push({
-                        emp: emp,
-                        count: noPunchDays,
-                        noPunchDays: noPunchDays,
-                        logs: noPunchLogs
-                    });
-                }
-            });
-
-            result.sort((a, b) => b.count - a.count);
-            return result;
-        }
-
-
         _isPlaceholderValue(name) {
-            if (!name) return true; // null/undefined/blank
+            if (!name) {
+                return true;
+            } // null/undefined/blank
             const cleaned = String(name).trim().toLowerCase();
-            if (cleaned === '') return true;
-            if (cleaned === '0') return true;
-            if (cleaned === '.') return true;
-            if (cleaned === 'null') return true;
-            if (cleaned === 'none') return true;
-            if (cleaned === 'unknown') return true;
-            if (cleaned.startsWith('default')) return true;
+            if (cleaned === '') {
+                return true;
+            }
+            if (cleaned === '0') {
+                return true;
+            }
+            if (cleaned === '.') {
+                return true;
+            }
+            if (cleaned === 'null') {
+                return true;
+            }
+            if (cleaned === 'none') {
+                return true;
+            }
+            if (cleaned === 'unknown') {
+                return true;
+            }
+            if (cleaned.startsWith('default')) {
+                return true;
+            }
             return false;
-        }
-
-
-        findMissingDataEmployees() {
-            const { emps } = this.getFilteredData();
-            const result = [];
-
-            const staffTeamId = this.state.teamConfig?.staffTeamId ?? 7;
-            const workerTeamId = this.state.teamConfig?.workerTeamId ?? 6;
-            const contractTeamId = this.state.teamConfig?.contractTeamId ?? 8;
-            const consultantTeamId = this.state.teamConfig?.consultantTeamId ?? 9;
-            const placeholderIds = this.state.placeholderIds || {
-                designation: [], department: [], company: [], shiftGroup: [], location: []
-            };
-
-            emps.forEach(emp => {
-                const issues = [];
-                const addIssue = (field, reason, rawValue) => {
-                    issues.push({ field, reason, rawValue: rawValue ?? null });
-                };
-
-                if (!emp.code) addIssue('Employee Code', 'missing', emp.code);
-                if (!emp.name) addIssue('Name', 'missing', emp.name);
-                if (!emp.dobRaw) addIssue('DOB', 'missing', emp.dobRaw);
-                if (!emp.genderRaw) addIssue('Gender', 'missing', emp.genderRaw);
-
-                if (emp.categoryIdRaw === null || emp.categoryIdRaw === undefined || emp.categoryIdRaw === '') {
-                    addIssue('Category', 'missing', emp.categoryIdRaw);
-                }
-                const validTeamIds = [staffTeamId, workerTeamId, contractTeamId, consultantTeamId];
-                if (emp.team === null || emp.team === undefined || !validTeamIds.includes(emp.team)) {
-                    addIssue('Team', 'unassigned/invalid', emp.team);
-                }
-                if (!emp.designationRaw) {
-                    addIssue('Designation', 'missing id', emp.designationRaw);
-                } else if (!emp.designationNameRaw) {
-                    addIssue('Designation', 'invalid link (id has no matching name)', emp.designationId);
-                } else if (this._isPlaceholderValue(emp.designationNameRaw) || (placeholderIds.designation || []).includes(emp.designationId)) {
-                    addIssue('Designation', 'placeholder value', emp.designationId);
-                }
-                if (!emp.shiftGroupId || (placeholderIds.shiftGroup || []).includes(emp.shiftGroupId)) {
-                    addIssue('Shift Group', 'not set', emp.shiftGroupId);
-                }
-                if (!emp.doj) {
-                    addIssue('DOJ', 'missing', emp.doj);
-                }
-                if (emp.dobRaw && emp.dobRaw.slice(0, 4) === '1900') {
-                    addIssue('DOB', 'invalid placeholder year (1900)', emp.dobRaw);
-                } else if (emp.dobRaw && emp.doj && emp.dobRaw.slice(0, 10) === emp.doj.slice(0, 10)) {
-                    addIssue('DOB', 'same as DOJ', emp.dobRaw);
-                    addIssue('DOJ', 'same as DOB', emp.doj);
-                }
-                if (this._isPlaceholderValue(emp.company) || (placeholderIds.company || []).includes(emp.companyId)) {
-                    addIssue('Company', 'not set', emp.companyId);
-                }
-                if (this._isPlaceholderValue(emp.dept) || (placeholderIds.department || []).includes(emp.deptId)) {
-                    addIssue('Department', 'not set', emp.deptId);
-                }
-                if (this._isPlaceholderValue(emp.location) || (placeholderIds.location || []).includes(emp.locationId)) {
-                    addIssue('Location', 'not set', emp.locationId);
-                }
-
-                if (issues.length > 0) {
-                    result.push({ emp, issues, missingFields: issues.map(i => i.field) });
-                }
-            });
-
-            return result;
         }
 
 
@@ -727,51 +656,6 @@
             };
         }
 
-    
-        getRequiredHeadcount() {
-            const val = this.state.dashboardData?.requiredHeadcount;
-            return (val === undefined || val === null) ? null : val;
-        }
-
-        getTotalMachines() {                                          
-            return (this.state.dashboardData?.totalMachines) || 0;    
-        }                                                             
-
-        getGapHeadcount() {
-            return (this.state.dashboardData?.gapHeadcount) || 0;
-        }
-
-        getRequiredHeadcountByDept(dept) {
-            return ((this.state.dashboardData?.requiredHeadcountByDept) || {})[dept] || { required: 0, available: 0, gap: 0 };
-        }
-
-        getRequiredHeadcountByLocation() {
-            // 1. Get the raw list
-            let locations = (this.state.dashboardData?.requiredHeadcountByLocation || []).slice();
-
-            // 2. Filter out any location where 'required' is null
-            locations = locations.filter(loc => loc.required !== null && loc.required !== undefined);
-
-            // 3. Sort the remaining locations
-            const orderById = new Map((this.state.locationOrder || []).map((location, index) => [Number(location.id), index]));
-
-            return locations.sort((a, b) => {
-                const indexA = orderById.get(Number(a.locationId)) ?? Infinity;
-                const indexB = orderById.get(Number(b.locationId)) ?? Infinity;
-
-                if (indexA !== indexB) return indexA - indexB;
-
-                return String(a.locationName || "").localeCompare(
-                    String(b.locationName || ""),
-                    undefined,
-                    { 
-                        numeric: true, 
-                        sensitivity: "base" 
-                    }
-                );
-            });
-        }
-
         sortLocations(locations) {
             const orderByName = new Map((this.state.locationOrder || []).map((location, index) => [String(location.name || "").trim().toLowerCase(),index]));
 
@@ -782,7 +666,9 @@
                 const indexA = orderByName.get(nameA.trim().toLowerCase()) ?? Infinity;
                 const indexB = orderByName.get(nameB.trim().toLowerCase()) ?? Infinity;
 
-                if (indexA !== indexB) return indexA - indexB;
+                if (indexA !== indexB) {
+                    return indexA - indexB;
+                }
 
                 return nameA.localeCompare(nameB, undefined, {
                     numeric: true,
@@ -806,12 +692,6 @@
             const locations = (listedLocations && listedLocations.length) ? this.sortLocations(listedLocations) : uniq(emps.map(e => e.location));
             
             return { companies, depts, shifts, locations };
-        }
-
-
-        getAllEmployees() {
-            const { emps } = this.getFilteredData();
-            return emps.map(emp => ({ log: null, emp, date: null }));
         }
 
 
@@ -938,7 +818,9 @@
                 dateRange.forEach(dateStr => {
                     const key = emp.id + '_' + dateStr;
 
-                    if (statusKeyMap[key] !== 'singlePunch') return;
+                    if (statusKeyMap[key] !== 'singlePunch') {
+                        return;
+                    }
 
                     if (singlePunchKeys.has(key)) {
                         // no real log row exists — build a synthetic one from singlePunchData
@@ -977,30 +859,6 @@
         }
 
 
-        getSinglePunchEmployeesGrouped() {
-            const items = this.getSinglePunchEmployees();
-            const grouped = {};
-            items.forEach(({ log, emp, date }) => {
-                if (!grouped[emp.id]) {
-                    grouped[emp.id] = {
-                        emp,
-                        count: 0,
-                        logs: [],
-                    };
-                }
-                grouped[emp.id].count++;
-                grouped[emp.id].logs.push({
-                    log,
-                    date,
-                });
-            });
-
-            return Object.values(grouped).sort((a, b) => {
-                return b.count - a.count;
-            });
-        }        
-
-
         getManualPunchEmployees() {
             const { logs, empMap } = this.getFilteredData();
             const result = logs.filter(l => l.isManualPunch === 1).map(log => ({
@@ -1010,22 +868,6 @@
             })).filter(item => !!item.emp);
             result.sort((a, b) => b.date.localeCompare(a.date));
             return result;
-        }
-
-        getManualPunchByShift() {
-            const items = this.getManualPunchEmployees(); 
-            const groups = {};
-            items.forEach(({ log, emp }) => {
-                const shiftName = log.shiftName || emp.shift || 'No Shift';
-                if (!groups[shiftName]) {
-                    groups[shiftName] = { shiftName, count: 0, empSet: new Set() };
-                }
-                groups[shiftName].count++;
-                groups[shiftName].empSet.add(emp.id);
-            });
-            return Object.values(groups)
-                .map(g => ({ shiftName: g.shiftName, count: g.count, empCount: g.empSet.size }))
-                .sort((a, b) => b.count - a.count);
         }
 
 
@@ -1075,17 +917,6 @@
             return result;
         }
 
-        getLateInEmployeesGrouped() {
-            const items = this.getLateInEmployees();
-            const grouped = {};
-            items.forEach(({ log, emp, date }) => {
-                if (!grouped[emp.id]) grouped[emp.id] = { emp, count: 0, logs: [] };
-                grouped[emp.id].count++;
-                grouped[emp.id].logs.push(log);
-            });
-            return Object.values(grouped).sort((a, b) => b.count - a.count);
-        }
-
         getEarlyOutEmployees() {
             const { filters } = this.state;
             const { logs, emps } = this.getFilteredData();
@@ -1116,17 +947,6 @@
 
             result.sort((a, b) => b.date.localeCompare(a.date));
             return result;
-        }
-
-        getEarlyOutEmployeesGrouped() {
-            const items = this.getEarlyOutEmployees();
-            const grouped = {};
-            items.forEach(({ log, emp, date }) => {
-                if (!grouped[emp.id]) grouped[emp.id] = { emp, count: 0, logs: [] };
-                grouped[emp.id].count++;
-                grouped[emp.id].logs.push(log);
-            });
-            return Object.values(grouped).sort((a, b) => b.count - a.count);
         }
 
         getResignedEmployees() {
@@ -1184,73 +1004,6 @@
                 this._commit();
             }
             return res;
-        }
-
-
-        async saveDesignationFamily(familyName, sortOrder = 0, id = 0) {
-            try {
-                const url = new URL(window.APP_CONFIG.API_URL, window.location.origin);
-                url.searchParams.set('action', 'save_designation_family');
-                const response = await fetch(url.toString(), {
-                    method: 'POST',
-                    credentials: 'include',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ action: 'save_designation_family', id, familyName, sortOrder })
-                });
-                return await response.json();
-            } catch (error) {
-                console.error('Save Designation Family Error:', error);
-                return { success: false, error: error.message };
-            }
-        }
-
-
-        async deleteDesignationFamily(id) {
-            try {
-                const url = new URL(window.APP_CONFIG.API_URL, window.location.origin);
-                url.searchParams.set('action', 'delete_designation_family');
-                const response = await fetch(url.toString(), {
-                    method: 'POST',
-                    credentials: 'include',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ action: 'delete_designation_family', id })
-                });
-                return await response.json();
-            } catch (error) {
-                console.error('Delete Designation Family Error:', error);
-                return { success: false, error: error.message };
-            }
-        }
-
-
-        async saveDesignationFamilyMapping(familyId, designationIds) {
-            try {
-                const url = new URL(window.APP_CONFIG.API_URL, window.location.origin);
-                url.searchParams.set('action', 'save_designation_family_mapping');
-                const response = await fetch(url.toString(), {
-                    method: 'POST',
-                    credentials: 'include',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ action: 'save_designation_family_mapping', familyId, designationIds })
-                });
-                return await response.json();
-            } catch (error) {
-                console.error('Save Designation Family Mapping Error:', error);
-                return { success: false, error: error.message };
-            }
-        }
-
-
-        async fetchUnmappedDesignations() {
-            try {
-                const url = new URL(window.APP_CONFIG.API_URL, window.location.origin);
-                url.searchParams.set('action', 'get_unmapped_designations');
-                const response = await fetch(url.toString(), { credentials: 'include' });
-                return await response.json();
-            } catch (error) {
-                console.error('Fetch Unmapped Designations Error:', error);
-                return { success: false, error: error.message };
-            }
         }
 
         
@@ -1414,8 +1167,12 @@
             singlePunchKeys.forEach(key => { map[key] = 'singlePunch'; });
             logs.forEach(l => {
                 const key = l.empId + '_' + l.date;
-                if (map[key] === 'singlePunch') return;
-                if (!map[key]) map[key] = l.displayStatus || 'absent';
+                if (map[key] === 'singlePunch') {
+                    return;
+                }
+                if (!map[key]) {
+                    map[key] = l.displayStatus || 'absent';
+                }
             });
             return map;
         }
@@ -1447,104 +1204,6 @@
                 cur.setUTCDate(cur.getUTCDate() + 1);
             }
             return dates;
-        }
-
-        getPunchFrequency() {
-            return this.state.data.punchFrequency || {
-                zeroPunches: 0,
-                punches1to5: 0,
-                punches6to10: 0
-            };
-        }
-
-        getZeroPunchEmployees() {
-            const ids = this.state.data.punchFrequencyEmpIds?.zero || [];
-            const empMap = this.getEmpMap();
-            return ids.map(id => ({ log: null, emp: empMap[id], date: null })).filter(item => item.emp);
-        }
-
-        get1to5PunchEmployees() {
-            const details = this.state.data.punchFrequencyDetails?.oneToFive || [];
-            const empMap = this.getEmpMap();
-            const logMap = this._buildLogMap(this.state.data.attendanceLogs || []);
-
-            const result = [];
-            details.forEach(item => {
-                const emp = empMap[item.empId];
-                if (!emp) return;
-                
-                const dates = item.dates || [];
-
-                dates.forEach(d => {
-                    const date = d.date;
-                    const key = `${item.empId}_${date}`;
-                    const attendanceLog = logMap[key] || null;
-                    const punchInfo = this.state.data.singlePunchData?.[key];
-
-                    const log = punchInfo ? {
-                        ...(attendanceLog || {}),
-                        empId: emp.id,
-                        date,
-                        inTime: punchInfo.direction === 'in' ? punchInfo.time : (attendanceLog?.inTime || null),
-                        outTime: punchInfo.direction === 'out' ? punchInfo.time : (attendanceLog?.outTime || null),
-                        status: 'Single Punch',
-                        detailedStatus: 'Single Punch',
-                        detailedStatusCode: 'SP',
-                        shiftStart: punchInfo.shiftStart || attendanceLog?.shiftStart || null,
-                        shiftEnd: punchInfo.shiftEnd || attendanceLog?.shiftEnd || null,
-                        shiftName: punchInfo.shiftName || attendanceLog?.shiftName || emp.shift || 'No Shift',
-                        shiftGroupId: punchInfo.shiftGroupId ?? attendanceLog?.shiftGroupId ?? emp.shiftGroupId ?? null,
-                        shiftGroupName: punchInfo.shiftGroupName || attendanceLog?.shiftGroupName || emp.shiftGroupName || 'No Shift Group',
-                        source: punchInfo.source || 'attendanceLogPunch'
-                    } : attendanceLog;
-
-                    result.push({ emp, log, date });
-                });
-            });
-
-            return result;
-        }
-
-        get6to10PunchEmployees() {
-            const details = this.state.data.punchFrequencyDetails?.sixToTen || [];
-            const empMap = this.getEmpMap();
-            const logMap = this._buildLogMap(this.state.data.attendanceLogs || []);
-
-            const result = [];
-            details.forEach(item => {
-                const emp = empMap[item.empId];
-                if (!emp) return;
-
-                const dates = item.dates || [];
-
-                dates.forEach(d => {
-                    const date = d.date;
-                    const key = `${item.empId}_${date}`;
-                    const attendanceLog = logMap[key] || null;
-                    const punchInfo = this.state.data.singlePunchData?.[key];
-
-                    const log = punchInfo ? {
-                        ...(attendanceLog || {}),
-                        empId: emp.id,
-                        date,
-                        inTime: punchInfo.direction === 'in' ? punchInfo.time : (attendanceLog?.inTime || null),
-                        outTime: punchInfo.direction === 'out' ? punchInfo.time : (attendanceLog?.outTime || null),
-                        status: 'Single Punch',
-                        detailedStatus: 'Single Punch',
-                        detailedStatusCode: 'SP',
-                        shiftStart: punchInfo.shiftStart || attendanceLog?.shiftStart || null,
-                        shiftEnd: punchInfo.shiftEnd || attendanceLog?.shiftEnd || null,
-                        shiftName: punchInfo.shiftName || attendanceLog?.shiftName || emp.shift || 'No Shift',
-                        shiftGroupId: punchInfo.shiftGroupId ?? attendanceLog?.shiftGroupId ?? emp.shiftGroupId ?? null,
-                        shiftGroupName: punchInfo.shiftGroupName || attendanceLog?.shiftGroupName || emp.shiftGroupName || 'No Shift Group',
-                        source: punchInfo.source || 'attendanceLogPunch'
-                    } : attendanceLog;
-
-                    result.push({ emp, log, date });
-                });
-            });
-
-            return result;
         }
     }
 
