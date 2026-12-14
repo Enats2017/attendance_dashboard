@@ -1100,7 +1100,6 @@ class AttendanceView {
         // --- Headcount: Required / Available / Gap ---
         const requiredCountRaw = model.getRequiredHeadcount();
         const requiredCount = (requiredCountRaw === null || requiredCountRaw === undefined) ? '-' : requiredCountRaw;
-        const totalMachines = model.getTotalMachines(); 
         const availableCount = emps.length;
         const gapCountRaw = model.getGapHeadcount();
         const gapCount = (gapCountRaw === null || gapCountRaw === undefined) ? '-' : gapCountRaw;
@@ -1131,7 +1130,6 @@ class AttendanceView {
                 <div class="stat-content" style="display:flex; flex-direction:column; align-items:center; width:100%; text-align:center;">
                     <span class="stat-label">Required</span>
                     <span class="stat-value">${requiredCount}</span>
-                    <span class="stat-card-sub" style="color:#334155;font-weight:600;">(${totalMachines} m/c's)</span>
                     <span class="stat-card-hint">↓ click to view</span>
                 </div>
             </div>
@@ -6712,10 +6710,12 @@ class AttendanceView {
             "Company": emp?.company ?? "",
             "Department": emp?.dept ?? "",
             "Designation": emp?.designation ?? "",
+            "Location": emp?.location ?? "",
             "DOB": d(emp?.dobRaw),
             "DOJ": d(emp?.doj),
             "DOR": d(emp?.dor),
-            "Location": emp?.location ?? "",
+            "Age": emp?.dobRaw ? this._calculateAge(emp.dobRaw) : "",
+            "Gender": emp?.gender ?? "",
         };
     }
 
@@ -6771,7 +6771,6 @@ class AttendanceView {
             Shift: emp?.shift,
             ShiftStart: emp?.shiftStart || "",
             ShiftEnd: emp?.shiftEnd || "",
-            Location: emp?.location || ""
         }));
 
         this.exportExcel(exportData, "available-all-locations");
@@ -6783,7 +6782,6 @@ class AttendanceView {
         if (!items.length) return;
         const exportData = items.map(({ emp }) => ({
             ...this._commonCols(emp),
-            Gender: emp?.gender || "",
             TeamName: emp?.teamName,
             ShiftGroup: emp?.shiftGroupName,
             Shift: emp?.shift,
@@ -6839,7 +6837,6 @@ class AttendanceView {
             Shift: emp.shift,
             ShiftStart: emp.shiftStart || "",
             ShiftEnd: emp.shiftEnd || "",
-            Location: emp.location || "",
         }));
 
         this.exportExcel(exportData, dept + "-all-locations");
@@ -6856,7 +6853,6 @@ class AttendanceView {
 
         const exportData = genderEmps.map((emp) => ({
             ...this._commonCols(emp),
-            Gender: emp.gender,
             TeamName: emp.teamName,
             ShiftGroup: emp.shiftGroupName,
             Shift: emp.shift,
@@ -6882,7 +6878,6 @@ class AttendanceView {
 
         const exportData = emps.map((emp) => ({
             ...this._commonCols(emp),
-            Gender: emp.gender,
             TeamName: emp.teamName,
             ShiftGroup: emp.shiftGroupName,
             Shift: emp.shift,
@@ -6904,8 +6899,6 @@ class AttendanceView {
 
         const exportData = groupEmps.map((emp) => ({
             ...this._commonCols(emp),
-            Age: this._calculateAge(emp.dobRaw),
-            Gender: emp.gender,
             TeamName: emp.teamName,
             ShiftGroup: emp.shiftGroupName,
         }));
@@ -6954,7 +6947,6 @@ class AttendanceView {
 
         const exportData = items.map(({ emp }) => ({
             ...this._commonCols(emp),
-            Gender: emp?.gender || "",
             TeamName: emp?.teamName || "",
             ShiftGroup: emp?.shiftGroupName || "",
             Status: emp?.status || "",
@@ -7028,7 +7020,6 @@ class AttendanceView {
 
         const exportData = employees.map((emp) => ({
             ...this._commonCols(emp),
-            Gender: emp.gender || "",
             TeamName: emp.teamName || "",
             ShiftGroup: emp.shiftGroupName || "",
             Status: emp.status || "",
@@ -7754,7 +7745,6 @@ class AttendanceView {
             const e = empMap[l.empId] || {};
             return {
                 ...this._commonCols(e),
-                Gender: e.gender || "",
                 TeamName: e.teamName,
                 ShiftGroup: e.shiftGroupName || "",
                 Shift: l.shiftName || e.shift,
@@ -10917,42 +10907,42 @@ class AttendanceView {
             const dt = this._formatDate(date || log?.date);
 
             if (isDashboardMode) {
-                return { ...base, Age: this._calculateAge(emp?.dobRaw), Gender: emp?.gender || "",
+                return { ...base,
                         TeamName: emp?.teamName, ShiftGroup: emp?.shiftGroupName || "" };
             }
             if (key === "resigned" || isResignedRelated) {
-                return { ...base, Gender: emp?.gender, TeamName: emp?.teamName,
+                return { ...base, TeamName: emp?.teamName,
                         ShiftGroup: emp?.shiftGroupName, Status: emp?.status };
             }
             if (key === "newJoined" || isNewJoinedRelated) {
-                return { ...base, Gender: emp?.gender, TeamName: emp?.teamName,
+                return { ...base, TeamName: emp?.teamName,
                         ShiftGroup: emp?.shiftGroupName, Status: emp?.status };
             }
             if (key === "totalHeadcount") {
-                return { ...base, Gender: emp?.gender, TeamName: emp?.teamName,
+                return { ...base, TeamName: emp?.teamName,
                         ShiftGroup: emp?.shiftGroupName, Shift: emp?.shift,
                         ShiftStart: emp?.shiftStart || "", ShiftEnd: emp?.shiftEnd || "" };
             }
             if (key === "lateIn") {
-                return { ...base, Gender: emp?.gender, Shift: log?.shiftName || emp?.shift || "",
+                return { ...base, Shift: log?.shiftName || emp?.shift || "",
                         Date: dt, InTime: log?.inTime || "",
                         LateBy: log?.lateBy ? this._fmtMins(log.lateBy) : "",
                         OutTime: log?.outTime || "", Status: log?.status || "" };
             }
             if (key === "earlyOut") {
-                return { ...base, Gender: emp?.gender, Shift: log?.shiftName || emp?.shift || "",
+                return { ...base, Shift: log?.shiftName || emp?.shift || "",
                         Date: dt, InTime: log?.inTime || "", OutTime: log?.outTime || "",
                         EarlyBy: log?.earlyBy ? this._fmtMins(log.earlyBy) : "",
                         Status: log?.status || "" };
             }
             if (key === "staffList" || key === "workerList" || key === "contractList" || key === "consultantList") {
-                return { ...base, Gender: emp?.gender, TeamName: emp?.teamName,
+                return { ...base, TeamName: emp?.teamName,
                         Shift: log?.shiftName || emp?.shift || "", Date: dt,
                         InTime: log?.inTime || "", OutTime: log?.outTime || "",
                         Status: log?.status || "" };
             }
             // default: present, absent, weeklyOff, singlePunch, dept/gender/age/shift summaries, etc.
-            return { ...base, Gender: emp?.gender, TeamName: emp?.teamName,
+            return { ...base, TeamName: emp?.teamName,
                     ShiftGroup: emp?.shiftGroupName, Shift: emp?.shift,
                     ShiftStart: log?.shiftStart || emp?.shiftStart || "",
                     ShiftEnd: log?.shiftEnd || emp?.shiftEnd || "",
@@ -12655,7 +12645,6 @@ class AttendanceView {
             const val = Number.isFinite(numericValue) ? numericValue : 0;
             const rawLocationName = loc.locationName;
             const locationName = rawLocationName == null || String(rawLocationName).trim() === "" ? "undefined" : String(rawLocationName).trim();
-            const machinesLine = `<span class="stat-card-sub" style="color:#334155;font-weight:600;">(${loc.machines || 0} m/c's)</span>`;
             
             return `
                 <div class="stat-card ${colorCls[i % colorCls.length]} stat-card-clickable"
@@ -12665,7 +12654,6 @@ class AttendanceView {
                     <div class="stat-content">
                         <span class="stat-label">${this._escapeAttr(locationName)}</span>
                         <span class="stat-value">${val}</span>
-                        ${machinesLine}
                         <span class="stat-card-hint">↓ click to view</span>
                     </div>
                 </div>

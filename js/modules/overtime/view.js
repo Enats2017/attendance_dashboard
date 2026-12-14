@@ -293,11 +293,16 @@ class OvertimeView {
         const headers = [
             "Employee Code",
             "Employee Name",
-            "Company Category",
             "Company",
             "Department",
             "Designation",
             "Location",
+            "DOB",
+            "DOJ",
+            "DOR",
+            "Age",
+            "Gender",
+            "Company Category",
             "Date",
             "First Shift",
             "Begin Time",
@@ -314,11 +319,16 @@ class OvertimeView {
         const rows = records.map((r) => [
                 r.employeeCode,
                 r.name,
-                r.companyCategory,
                 r.company,
                 r.department,
                 r.designation,
                 r.location,
+                this._formatCsvDate(r.dob),
+                this._formatCsvDate(r.doj),
+                this._formatCsvDate(r.dor),
+                this._calculateAge(r.dob),
+                r.gender,
+                r.companyCategory,
                 r.attendanceDate,
                 r.shift1,
                 r.shift1BeginTime,
@@ -332,6 +342,25 @@ class OvertimeView {
                 r.NewAttendanceLogsOutTime,
         ]);
         this._downloadCsvRows(headers, rows, filePrefix);
+    }
+
+    _formatCsvDate(value) {
+        if (!value) return "";
+        const [y, m, d] = String(value).slice(0, 10).split("-");
+        const months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+        const monthName = months[parseInt(m, 10) - 1];
+        return y && monthName && d ? `${d}-${monthName}-${y}` : String(value);
+    }
+
+    _calculateAge(dob) {
+        if (!dob) return "";
+        const birth = new Date(String(dob).slice(0, 10) + "T00:00:00");
+        if (isNaN(birth.getTime())) return "";
+        const today = new Date();
+        let age = today.getFullYear() - birth.getFullYear();
+        const m = today.getMonth() - birth.getMonth();
+        if (m < 0 || (m === 0 && today.getDate() < birth.getDate())) age--;
+        return age;
     }
 
     _downloadCsvRows(headers, rows, filePrefix) {

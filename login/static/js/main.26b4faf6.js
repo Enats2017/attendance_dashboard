@@ -1,4 +1,4 @@
-/*! For license information please see main.7350af62.js.LICENSE.txt */
+/*! For license information please see main.7b5d06f4.js.LICENSE.txt */
 (() => {
     var e = {
             223(e, t, r) {
@@ -51388,37 +51388,37 @@
                                             onClick: async function () {
                                                 if (!ue && Z)
                                                     try {
-                                                        const t = new (v().Workbook)();
-                                                        ((t.creator = "Department Attendance"), (t.created = new Date()));
-                                                        const r = t.addWorksheet("Attendance", { properties: { outlineLevelRow: 2, outlineProperties: { summaryBelow: !1 } } }),
-                                                            n = Z.departments || [],
-                                                            i = Z.summary || {},
-                                                            s = Z.summary_avg || {},
-                                                            a = Number(Z.total_running_machines) || 0,
-                                                            o = Number(Z.total_std_hc) || 0,
-                                                            l = it.length + 6;
-                                                        r.mergeCells(1, 1, 1, l);
-                                                        const c = r.getCell(1, 1);
-                                                        ((c.value = "".concat(ye, " Unit Per Day Actual Head Count (HC) Report ") + "".concat(C[p - 1], " ").concat(b)),
-                                                            (c.font = { bold: !0, size: 15, color: { argb: "FFFFFFFF" } }),
-                                                            (c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "F59E0B" } }),
-                                                            (c.alignment = { horizontal: "center", vertical: "middle" }),
-                                                            (r.getRow(1).height = 30));
-                                                        const u = [
+                                                        const n = new (v().Workbook)();
+                                                        ((n.creator = "Department Attendance"), (n.created = new Date()));
+                                                        const i = n.addWorksheet("Attendance", { properties: { outlineLevelRow: 2, outlineProperties: { summaryBelow: !1 } } }),
+                                                            s = Z.departments || [],
+                                                            a = Z.summary || {},
+                                                            o = Z.summary_avg || {},
+                                                            l = Number(Z.total_running_machines) || 0,
+                                                            c = Number(Z.total_std_hc) || 0,
+                                                            u = it.length + 6;
+                                                        i.mergeCells(1, 1, 1, u);
+                                                        const f = i.getCell(1, 1);
+                                                        ((f.value = "".concat(ye, " Unit Per Day Actual Head Count (HC) Report ") + "".concat(C[p - 1], " ").concat(b)),
+                                                            (f.font = { bold: !0, size: 15, color: { argb: "FFFFFFFF" } }),
+                                                            (f.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF59E0B" } }),
+                                                            (f.alignment = { horizontal: "center", vertical: "middle" }),
+                                                            (i.getRow(1).height = 30));
+                                                        const d = [
                                                                 "Department",
                                                                 "Designation",
                                                                 "Employee Code",
                                                                 "Employee Name",
-                                                                "STD HC (".concat(a, " ").concat(Xe, ")"),
+                                                                "STD HC (".concat(l, " ").concat(Xe, ")"),
                                                                 ...it.map((e) => String(e)),
                                                                 "Avg. HC",
                                                             ],
-                                                            f = r.addRow(u);
-                                                        function d(e) {
+                                                            h = i.addRow(d);
+                                                        function m(e) {
                                                             let {
                                                                 department: t = "",
-                                                                designation: n = "",
-                                                                employeeCode: i = "",
+                                                                designation: r = "",
+                                                                employeeCode: n = "",
                                                                 employeeName: s = "",
                                                                 std: a = "",
                                                                 dayValues: o = {},
@@ -51429,8 +51429,8 @@
                                                             } = e;
                                                             const d = [
                                                                     t,
+                                                                    r,
                                                                     n,
-                                                                    i,
                                                                     s,
                                                                     a,
                                                                     ...it.map((e) => {
@@ -51439,7 +51439,7 @@
                                                                     }),
                                                                     l,
                                                                 ],
-                                                                h = r.addRow(d);
+                                                                h = i.addRow(d);
                                                             return (
                                                                 (h.outlineLevel = c),
                                                                 (h.hidden = u),
@@ -51474,8 +51474,8 @@
                                                                 h
                                                             );
                                                         }
-                                                        ((f.height = 32),
-                                                            f.eachCell((e) => {
+                                                        ((h.height = 32),
+                                                            h.eachCell((e) => {
                                                                 ((e.font = { bold: !0, color: { argb: "FF000000" } }),
                                                                     (e.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFBBF24" } }),
                                                                     (e.alignment = { horizontal: "center", vertical: "middle", wrapText: !0 }),
@@ -51486,23 +51486,23 @@
                                                                         right: { style: "thin", color: { argb: "FFCCCCCC" } },
                                                                     }));
                                                             }));
-                                                        const h = {};
-                                                        n.forEach((e, t) => {
+                                                        const g = {};
+                                                        s.forEach((e, t) => {
                                                             if (null === e.groupId || void 0 === e.groupId) return;
                                                             const r = String(e.groupId);
-                                                            (h[r] || (h[r] = { name: e.groupName, sortOrder: Number(e.groupSortOrder) || 0, firstIndex: t, depts: [] }), h[r].depts.push(e));
+                                                            (g[r] || (g[r] = { name: e.groupName, sortOrder: Number(e.groupSortOrder) || 0, firstIndex: t, depts: [] }), g[r].depts.push(e));
                                                         });
-                                                        Object.values(h)
+                                                        Object.values(g)
                                                             .sort((e, t) => e.sortOrder - t.sortOrder || e.firstIndex - t.firstIndex)
                                                             .flatMap((e) => e.depts.map((t, r) => ({ dept: t, isGroupLast: r === e.depts.length - 1 })))
-                                                            .concat(n.filter((e) => null === e.groupId || void 0 === e.groupId).map((e) => ({ dept: e, isGroupLast: !1 })))
+                                                            .concat(s.filter((e) => null === e.groupId || void 0 === e.groupId).map((e) => ({ dept: e, isGroupLast: !1 })))
                                                             .forEach((e) => {
                                                                 let { dept: t, isGroupLast: r } = e;
                                                                 if (
-                                                                    (d({ department: t.department, std: t.std_hc, dayValues: t.days, avg: t.avg_hc, level: 0, hidden: !1, type: "department" }),
+                                                                    (m({ department: t.department, std: t.std_hc, dayValues: t.days, avg: t.avg_hc, level: 0, hidden: !1, type: "department" }),
                                                                     (t.designations || []).forEach((e) => {
                                                                         var t;
-                                                                        (d({
+                                                                        (m({
                                                                             designation: e.designationName,
                                                                             std: null !== (t = e.std_hc) && void 0 !== t ? t : 0,
                                                                             dayValues: e.days,
@@ -51512,7 +51512,7 @@
                                                                             type: "designation",
                                                                         }),
                                                                             (e.employees || []).forEach((e) => {
-                                                                                d({
+                                                                                m({
                                                                                     employeeCode: e.employeeCode || "",
                                                                                     employeeName: e.employeeName || "",
                                                                                     dayValues: e.days,
@@ -51524,7 +51524,7 @@
                                                                     }),
                                                                     t.summary)
                                                                 ) {
-                                                                    d({ department: "Department Summary", level: 1, hidden: !0, type: "summary-heading" });
+                                                                    m({ department: "Department Summary", level: 1, hidden: !0, type: "summary-heading" });
                                                                     [
                                                                         ["total_present", "Total Present"],
                                                                         ["total_half_present", "Total Half Present"],
@@ -51535,11 +51535,11 @@
                                                                         ["total_absent", "Total Absent"],
                                                                     ].forEach((e) => {
                                                                         let [r, n] = e;
-                                                                        d({ department: n, dayValues: t.summary[r], level: 2, hidden: !0, type: "dept-summary" });
+                                                                        m({ department: n, dayValues: t.summary[r], level: 2, hidden: !0, type: "dept-summary" });
                                                                     });
                                                                 }
                                                                 if (r && null !== t.groupId && void 0 !== t.groupId) {
-                                                                    const e = h[String(t.groupId)],
+                                                                    const e = g[String(t.groupId)],
                                                                         r = e.depts.reduce((e, t) => e + (Number(t.std_hc) || 0), 0),
                                                                         n = e.depts.reduce((e, t) => e + (Number(t.avg_hc) || 0), 0),
                                                                         i = {};
@@ -51549,61 +51549,94 @@
                                                                             return e + (Number(null === (n = r.days) || void 0 === n ? void 0 : n[t]) || 0);
                                                                         }, 0);
                                                                     }),
-                                                                        d({ department: "Total Present", std: r, dayValues: i, avg: n, type: "total" }));
+                                                                        m({ department: "Total Present", std: r, dayValues: i, avg: n, type: "total" }));
                                                                 }
                                                             });
-                                                        const m = (e) => (a > 0 ? (Number(e) / a).toFixed(1) : "");
-                                                        ([
-                                                            { label: "Overall Present", std: o, values: i.total_present, avg: s.total_present },
-                                                            { label: qe, std: a, values: i.running_machines, avg: s.running_machines },
-                                                            { label: $e, std: m(o), values: i.labor_per_machine, avg: s.labor_per_machine },
-                                                            { label: "Total Present", values: i.present, avg: s.present },
-                                                            { label: "Total Half Present", values: i.half_present, avg: s.half_present },
-                                                            { label: "Total Weekly-Off Present", values: i.wo_present, avg: s.wo_present },
-                                                            { label: "Total Weekly-Off Half Present", values: i.wo_half_present, avg: s.wo_half_present },
-                                                            { label: "Total Single Punches", values: i.single_punch, avg: s.single_punch },
-                                                            { label: "Total Weekly Off", values: i.weekly_off, avg: s.weekly_off },
-                                                            { label: "Total Absent", values: i.total_absent, avg: s.total_absent },
-                                                            { label: "Over-Time Paid", values: i.overtime_paid, avg: s.overtime_paid },
-                                                            { label: "On Leave", values: i.on_leave, avg: s.on_leave },
-                                                            { label: "Total New Joinee", values: i.new_joinee, avg: s.new_joinee },
-                                                            { label: "Total Resigned", values: i.left, avg: s.left },
-                                                            { label: "Recruited Head Count", values: i.recruited_hc, avg: s.recruited_hc },
+                                                        const y = (e) => (l > 0 ? (Number(e) / l).toFixed(1) : "");
+                                                        [
+                                                            { label: "Overall Present", std: c, values: a.total_present, avg: o.total_present },
+                                                            { label: qe, std: l, values: a.running_machines, avg: o.running_machines },
+                                                            { label: $e, std: y(c), values: a.labor_per_machine, avg: o.labor_per_machine },
+                                                            { label: "Total Present", values: a.present, avg: o.present },
+                                                            { label: "Total Half Present", values: a.half_present, avg: o.half_present },
+                                                            { label: "Total Weekly-Off Present", values: a.wo_present, avg: o.wo_present },
+                                                            { label: "Total Weekly-Off Half Present", values: a.wo_half_present, avg: o.wo_half_present },
+                                                            { label: "Total Single Punches", values: a.single_punch, avg: o.single_punch },
+                                                            { label: "Total Weekly Off", values: a.weekly_off, avg: o.weekly_off },
+                                                            { label: "Total Absent", values: a.total_absent, avg: o.total_absent },
+                                                            { label: "Over-Time Paid", values: a.overtime_paid, avg: o.overtime_paid },
+                                                            { label: "On Leave", values: a.on_leave, avg: o.on_leave },
+                                                            { label: "Total New Joinee", values: a.new_joinee, avg: o.new_joinee },
+                                                            { label: "Total Resigned", values: a.left, avg: o.left },
+                                                            { label: "Recruited Head Count", values: a.recruited_hc, avg: o.recruited_hc },
                                                         ].forEach((e) => {
                                                             var t, r;
-                                                            d({
+                                                            m({
                                                                 department: e.label,
                                                                 std: null !== (t = e.std) && void 0 !== t ? t : "",
                                                                 dayValues: e.values,
                                                                 avg: null !== (r = e.avg) && void 0 !== r ? r : "",
                                                                 type: "total",
                                                             });
-                                                        }),
-                                                            (r.getColumn(1).width = 25),
-                                                            (r.getColumn(2).width = 24),
-                                                            (r.getColumn(3).width = 18),
-                                                            (r.getColumn(4).width = 28),
-                                                            (r.getColumn(5).width = 16),
+                                                        });
+                                                        const w = 5,
+                                                            _ = 3,
+                                                            x = i.rowCount,
+                                                            k = "FFF59E0B",
+                                                            S = "FFFDE68A",
+                                                            E = "FFFEF3C7",
+                                                            T = "FFDBEAFE",
+                                                            M = i.getRow(2).getCell(w);
+                                                        ((M.fill = { type: "pattern", pattern: "solid", fgColor: { argb: k } }),
+                                                            (M.font = { bold: !0, color: { argb: "FF000000" } }),
+                                                            (M.alignment = { horizontal: "center", vertical: "middle", wrapText: !0 }),
+                                                            (M.border = {
+                                                                top: { style: "thin", color: { argb: "FFCCCCCC" } },
+                                                                bottom: { style: "thin", color: { argb: "FFCCCCCC" } },
+                                                                left: { style: "medium", color: { argb: k } },
+                                                                right: { style: "medium", color: { argb: k } },
+                                                            }));
+                                                        for (let R = _; R <= x; R++) {
+                                                            var e, t;
+                                                            const P = i.getRow(R).getCell(w),
+                                                                I = null === (e = P.fill) || void 0 === e || null === (t = e.fgColor) || void 0 === t ? void 0 : t.argb,
+                                                                D = I === T,
+                                                                F = "FFEFF6FF" === I;
+                                                            (D || (P.fill = { type: "pattern", pattern: "solid", fgColor: { argb: F ? S : E } }),
+                                                                (P.font = { bold: !0, color: { argb: D ? "FF1E40AF" : "FF92400E" } }),
+                                                                (P.alignment = { horizontal: "center", vertical: "middle" }),
+                                                                (P.border = {
+                                                                    top: { style: "thin", color: { argb: "FFD1D5DB" } },
+                                                                    bottom: { style: "thin", color: { argb: "FFD1D5DB" } },
+                                                                    left: { style: "medium", color: { argb: k } },
+                                                                    right: { style: "medium", color: { argb: k } },
+                                                                }));
+                                                        }
+                                                        ((i.getColumn(1).width = 25),
+                                                            (i.getColumn(2).width = 24),
+                                                            (i.getColumn(3).width = 18),
+                                                            (i.getColumn(4).width = 28),
+                                                            (i.getColumn(5).width = 16),
                                                             it.forEach((e, t) => {
-                                                                r.getColumn(t + 6).width = 12;
+                                                                i.getColumn(t + 6).width = 12;
                                                             }),
-                                                            (r.getColumn(l).width = 12),
-                                                            (r.views = [{ state: "frozen", xSplit: 4, ySplit: 2, topLeftCell: "E3" }]),
-                                                            (r.properties.outlineLevelRow = 2),
-                                                            (r.properties.outlineProperties = { summaryBelow: !1 }));
-                                                        const g = await t.xlsx.writeBuffer(),
-                                                            y = new Blob([g], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }),
-                                                            w = URL.createObjectURL(y),
-                                                            _ = document.createElement("a");
-                                                        ((_.href = w),
-                                                            (_.download = "Dept_HC_Report_".concat(C[p - 1], "_").concat(b, ".xlsx")),
-                                                            document.body.appendChild(_),
-                                                            _.click(),
-                                                            document.body.removeChild(_),
-                                                            setTimeout(() => URL.revokeObjectURL(w), 1e3),
+                                                            (i.getColumn(u).width = 12),
+                                                            (i.views = [{ state: "frozen", xSplit: 4, ySplit: 2, topLeftCell: "E3" }]),
+                                                            (i.properties.outlineLevelRow = 2),
+                                                            (i.properties.outlineProperties = { summaryBelow: !1 }));
+                                                        const j = await n.xlsx.writeBuffer(),
+                                                            A = new Blob([j], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }),
+                                                            N = URL.createObjectURL(A),
+                                                            O = document.createElement("a");
+                                                        ((O.href = N),
+                                                            (O.download = "Dept_HC_Report_".concat(C[p - 1], "_").concat(b, ".xlsx")),
+                                                            document.body.appendChild(O),
+                                                            O.click(),
+                                                            document.body.removeChild(O),
+                                                            setTimeout(() => URL.revokeObjectURL(N), 1e3),
                                                             Ke("Excel exported successfully!", "success"));
-                                                    } catch (e) {
-                                                        (console.error("Excel export error:", e), Ke("Unable to export Excel report.", "error"));
+                                                    } catch (r) {
+                                                        (console.error("Excel export error:", r), Ke("Unable to export Excel report.", "error"));
                                                     }
                                                 else Ke("Please wait until the report loads.", "error");
                                             },
@@ -52908,4 +52941,4 @@
             t.createRoot(document.getElementById("root")).render((0, l.jsx)(D, {}));
         })());
 })();
-//# sourceMappingURL=main.7350af62.js.map
+//# sourceMappingURL=main.7b5d06f4.js.map

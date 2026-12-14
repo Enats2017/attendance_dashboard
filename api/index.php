@@ -3105,7 +3105,7 @@ function handleOvertimeData($input) {
             $newAttTableName = "NewAttendanceLogs_" . $m . "_" . $y;
 
             if (isset($allTableNames[$attTableName]) && isset($allTableNames[$newAttTableName])) {
-                $query = "SELECT e.EmployeeCode, c.ZoneId AS ZoneId, e.EmployeeName AS name, e.CompanyId, e.DepartmentId, e.Designation AS EmpDesignationId, e.Location AS LocationId, e.ShiftGroupId, al.ShiftId, CAST(al.AttendanceDate AS DATE) AS attendanceDate, al.InTime AS AttendanceLogInTime, al.OutTime AS AttendanceLogOutTime, nal.InTime AS NewAttendanceLogInTime, nal.OutTime AS NewAttendanceLogOutTime FROM [$attTableName] al INNER JOIN [$newAttTableName] nal ON al.EmployeeId = nal.EmployeeId AND CAST(al.AttendanceDate AS DATE) = CAST(nal.InPunchDate AS DATE) INNER JOIN Employees e WITH (NOLOCK) ON al.EmployeeId = e.EmployeeId LEFT JOIN Companies c WITH (NOLOCK) ON e.CompanyId = c.CompanyId WHERE CAST(al.AttendanceDate AS DATE) >= ? AND CAST(al.AttendanceDate AS DATE) <= ? AND e.Location IN ($locationList) AND e.CompanyId IN ($companyList) AND e.DepartmentId IN ($departmentList)";
+                $query = "SELECT e.EmployeeCode, c.ZoneId AS ZoneId, e.EmployeeName AS name, e.DOB, e.DOJ, e.DOR, e.Gender, e.CompanyId, e.DepartmentId, e.Designation AS EmpDesignationId, e.Location AS LocationId, e.ShiftGroupId, al.ShiftId, CAST(al.AttendanceDate AS DATE) AS attendanceDate, al.InTime AS AttendanceLogInTime, al.OutTime AS AttendanceLogOutTime, nal.InTime AS NewAttendanceLogInTime, nal.OutTime AS NewAttendanceLogOutTime FROM [$attTableName] al INNER JOIN [$newAttTableName] nal ON al.EmployeeId = nal.EmployeeId AND CAST(al.AttendanceDate AS DATE) = CAST(nal.InPunchDate AS DATE) INNER JOIN Employees e WITH (NOLOCK) ON al.EmployeeId = e.EmployeeId LEFT JOIN Companies c WITH (NOLOCK) ON e.CompanyId = c.CompanyId WHERE CAST(al.AttendanceDate AS DATE) >= ? AND CAST(al.AttendanceDate AS DATE) <= ? AND e.Location IN ($locationList) AND e.CompanyId IN ($companyList) AND e.DepartmentId IN ($departmentList)";
 
                 $params = [$dayFrom, $dayTo];
 
@@ -3315,6 +3315,10 @@ function handleOvertimeData($input) {
                     'department' => $department,
                     'designation' => $designation,
                     'location' => $location,
+                    'dob' => ($row['DOB'] instanceof DateTimeInterface) ? $row['DOB']->format('Y-m-d') : null,
+                    'doj' => ($row['DOJ'] instanceof DateTimeInterface) ? $row['DOJ']->format('Y-m-d') : null,
+                    'dor' => ($row['DOR'] instanceof DateTimeInterface) ? $row['DOR']->format('Y-m-d') : null,
+                    'gender' => in_array(strtoupper(trim((string)($row['Gender'] ?? ''))), ['MALE', 'M'], true) ? 'Male' : (trim((string)($row['Gender'] ?? '')) === '' ? '' : 'Female'),
                     'attendanceDate' => $attDate,
 
                     // Shift 1
@@ -5470,7 +5474,7 @@ function syncMasterUserHeadcount($sqlConn) {
 
 function saveDesignationHeadcountGroup($sqlConn, $targetUserId, $deptId, $locationId, $items) {
     foreach ($items as $desigId => $hc) {
-        $checkStmt = sqlsrv_query($sqlConn,"SELECT Id FROM DepartmentDesignationLocationHeadCountWHERE UserId = ? AND DepartmentId = ? AND DesignationId = ? AND LocationId = ?", [$targetUserId, $deptId, $desigId, $locationId]);
+        $checkStmt = sqlsrv_query($sqlConn, "SELECT Id FROM DepartmentDesignationLocationHeadCount WHERE UserId = ? AND DepartmentId = ? AND DesignationId = ? AND LocationId = ?", [$targetUserId, $deptId, $desigId, $locationId]);
 
         if ($checkStmt === false) {
             return [
@@ -5496,10 +5500,10 @@ function saveDesignationHeadcountGroup($sqlConn, $targetUserId, $deptId, $locati
 
         // If value is null → delete the row (means "not set")
         if ($hc === null) {
-            $saveStmt = sqlsrv_query($sqlConn,"DELETE FROM DepartmentDesignationLocationHeadCountWHERE UserId = ? AND DepartmentId = ? AND DesignationId = ? AND LocationId = ?",[$targetUserId, $deptId, $desigId, $locationId]);
+            $saveStmt = sqlsrv_query($sqlConn, "DELETE FROM DepartmentDesignationLocationHeadCount WHERE UserId = ? AND DepartmentId = ? AND DesignationId = ? AND LocationId = ?", [$targetUserId, $deptId, $desigId, $locationId]);
         } else {
             if ($existingRow) {
-                $saveStmt = sqlsrv_query($sqlConn,"UPDATE DepartmentDesignationLocationHeadCountSET StandardHeadCount = ?, UpdatedOn = GETDATE()WHERE UserId = ? AND DepartmentId = ? AND DesignationId = ? AND LocationId = ?",[$hc, $targetUserId, $deptId, $desigId, $locationId]);
+                $saveStmt = sqlsrv_query($sqlConn, "UPDATE DepartmentDesignationLocationHeadCount SET StandardHeadCount = ?, UpdatedOn = GETDATE() WHERE UserId = ? AND DepartmentId = ? AND DesignationId = ? AND LocationId = ?", [$hc, $targetUserId, $deptId, $desigId, $locationId]);
             } else {
                 $saveStmt = sqlsrv_query($sqlConn, "INSERT INTO DepartmentDesignationLocationHeadCount (UserId, DepartmentId, DesignationId, LocationId, StandardHeadCount, CreatedOn) VALUES (?, ?, ?, ?, ?, GETDATE())", [$targetUserId, $deptId, $desigId, $locationId, $hc]);
             }
@@ -5516,7 +5520,7 @@ function saveDesignationHeadcountGroup($sqlConn, $targetUserId, $deptId, $locati
         sqlsrv_free_stmt($saveStmt);
     }
 
-    $totalStmt = sqlsrv_query($sqlConn, "SELECT SUM(StandardHeadCount) AS TotalHCFROM DepartmentDesignationLocationHeadCountWHERE UserId = ? AND DepartmentId = ? AND LocationId = ?",[$targetUserId, $deptId, $locationId]);
+    $totalStmt = sqlsrv_query($sqlConn, "SELECT SUM(StandardHeadCount) AS TotalHC FROM DepartmentDesignationLocationHeadCount WHERE UserId = ? AND DepartmentId = ? AND LocationId = ?", [$targetUserId, $deptId, $locationId]);
 
     if ($totalStmt === false) {
         return [
