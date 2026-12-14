@@ -14,17 +14,20 @@
         // Users who should NOT see the "(N m/c's)" machine count on the dashboard
         HIDE_MACHINE_COUNT_USER_IDS: [16, 37],
 
-        _shouldShowMachineCount() {
+        _dashboardUserId() {
             const user = window.HRMS_USER || {};
-            let loggedInUserId = Number(user.id);
-            if (!loggedInUserId) {
-                loggedInUserId = Number(user.userId);
-            }
+            return Number(user.id) || Number(user.userId ?? user.UserId);
+        },
 
-            if (this.HIDE_MACHINE_COUNT_USER_IDS.includes(loggedInUserId)) {
-                return false;
-            }
-            return true;
+        _shouldShowMachineCount() {
+            return !this.HIDE_MACHINE_COUNT_USER_IDS.includes(this._dashboardUserId());
+        },
+
+        _requiredUnitLabel() {
+            const id = this._dashboardUserId();
+            if ([28, 34, 36, 13, 14].includes(id)) return "Tons";
+            if ([33, 35].includes(id)) return "Winders";
+            return "m/c's";
         },
 
         _renderDashboardSummaryCards(emps, stats, model, logs, empMap) {
@@ -89,7 +92,7 @@
             // Machine count line is hidden for users 16 and 37
             let requiredMachinesLine = "";
             if (this._shouldShowMachineCount()) {
-                requiredMachinesLine = `<span class="stat-card-sub" style="color:#334155;font-weight:600;">(${totalMachines} m/c's)</span>`;
+                requiredMachinesLine = `<span class="stat-card-sub" style="color:#334155;font-weight:600;">(${totalMachines} ${this._requiredUnitLabel()})</span>`;
             }
 
             const availableCount = emps.length;
