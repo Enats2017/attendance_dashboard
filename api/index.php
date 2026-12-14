@@ -170,6 +170,12 @@ switch ($action) {
         handleGetDesignationStdHC($input);
         break;
 
+    case 'sync_master_user_headcount':
+        $sqlConn = getSQLServer();
+        $result = syncMasterUserHeadcount($sqlConn);
+        echo json_encode($result);
+        exit;
+
     case 'bulk_update_designation_std_hc':
         handleBulkUpdateDesignationStdHC($input);
         break;
@@ -3582,6 +3588,41 @@ function handleGetDepartmentDesignationMapping($input = []) {
     ]);
 }
 
+function deleteDesignationHeadcountForMapping($conn, $userId, $deptId, $desigId) {
+    $locStmt = sqlsrv_query($conn, "SELECT DISTINCT LocationId FROM DepartmentDesignationLocationHeadCount WHERE UserId = ? AND DepartmentId = ? AND DesignationId = ?", [$userId, $deptId, $desigId]);
+    
+    if ($locStmt === false) {
+        return false;
+    }
+
+    $locations = [];
+    
+    while ($row = sqlsrv_fetch_array($locStmt, SQLSRV_FETCH_ASSOC)) {
+        $locations[] = (int)$row['LocationId'];
+    }
+
+    sqlsrv_free_stmt($locStmt);
+
+    if (empty($locations)) {
+        return [];
+    }
+
+    $delStmt = sqlsrv_query($conn, "DELETE FROM DepartmentDesignationLocationHeadCount WHERE UserId = ? AND DepartmentId = ? AND DesignationId = ?", [$userId, $deptId, $desigId]);
+    
+    if ($delStmt === false) {
+        return false;
+    }
+
+    $deptUpdateSql = "UPDATE DepartmentLocationHeadCount SET StandardHeadCount = (SELECT ISNULL(SUM(DDL.StandardHeadCount), 0) FROM DepartmentDesignationLocationHeadCount DDL WHERE DDL.UserId = ? AND DDL.DepartmentId = ? AND DDL.LocationId = ? ), UpdatedOn = GETDATE() WHERE UserId = ? AND DepartmentId = ? AND LocationId = ?";
+
+    foreach ($locations as $locId) {
+        $st = sqlsrv_query($conn, $deptUpdateSql, [$userId, $deptId, $locId, $userId, $deptId, $locId]);
+        if ($st === false) return false;
+        sqlsrv_free_stmt($st);
+    }
+
+    return $locations;
+}
 
 // Add / Update Department - Designation mapping
 function handleSaveDepartmentDesignationMapping($input) {
@@ -3831,16 +3872,6 @@ function handleDeleteDepartmentDesignationMapping($input) {
             return;
         }
         sqlsrv_free_stmt($deptStmt);
-    }
-
-    // Step 5: Keep master users' (16 / 37) headcount in sync, same as when headcount is saved
-    if (!empty($affectedLocations) && recalculateMasterHeadcount($conn) === false) {
-        sqlsrv_rollback($conn);
-        echo json_encode([
-            'success' => false,
-            'message' => 'Mapping could not be removed because master headcount recalculation failed.'
-        ]);
-        return;
     }
 
     if (!sqlsrv_commit($conn)) {
@@ -5021,288 +5052,425 @@ function handleGetDesignationStdHC($input = []) {
     ]);
 }
 
-function recalculateMasterHeadcount($sqlConn) {
+function syncMasterUserHeadcount($sqlConn) {
+    $biomaxuserid = 16;
 
-    $excludedUserIds = [16, 37];
+    $stmt = sqlsrv_query($sqlConn, "SELECT DepartmentId, DesignationId, LocationId, StandardHeadCount FROM DepartmentDesignationLocationHeadCount WHERE UserId NOT IN (16, 37) AND StandardHeadCount IS NOT NULL");
 
-    // ---------------------------------------------------------
-    // 1. Build the FULL set of (LocationId, DepartmentId) combos
-    //    from EVERY subadmin row in BOTH tables.
-    // ---------------------------------------------------------
-    $groups = [];
-
-    $sqlGroupsDL = "
-        SELECT DISTINCT LocationId, DepartmentId
-        FROM DepartmentLocationHeadCount
-        WHERE UserId NOT IN (16, 37)
-    ";
-    $stmt = sqlsrv_query($sqlConn, $sqlGroupsDL);
     if ($stmt === false) {
-        error_log("DL groups query failed: " . print_r(sqlsrv_errors(), true));
-        return false;
-    }
-    while ($row = sqlsrv_fetch_array($stmt, SQLSRV_FETCH_ASSOC)) {
-        $groups[$row['LocationId'] . '_' . $row['DepartmentId']] = [
-            'locationId' => (int)$row['LocationId'],
-            'deptId'     => (int)$row['DepartmentId']
+        return [
+            'success' => false,
+            'message' => 'Failed to fetch headcount.',
+            'errors' => sqlsrv_errors(SQLSRV_ERR_ERRORS)
         ];
     }
+
+    $headcountArray = [];
+
+    while ($row = sqlsrv_fetch_array($stmt, SQLSRV_FETCH_ASSOC)) {
+        $key = $row['DepartmentId'] . '_' . $row['DesignationId'] . '_' . $row['LocationId'];
+
+        if (!isset($headcountArray[$key])) {
+            $headcountArray[$key] = [
+                'DepartmentId' => $row['DepartmentId'],
+                'DesignationId' => $row['DesignationId'],
+                'LocationId' => $row['LocationId'],
+                'StandardHeadCount' => 0
+            ];
+        }
+
+        $headcountArray[$key]['StandardHeadCount'] += (int)$row['StandardHeadCount'];
+    }
+
     sqlsrv_free_stmt($stmt);
 
-    $sqlGroupsDDL = "
-        SELECT DISTINCT LocationId, DepartmentId
-        FROM DepartmentDesignationLocationHeadCount
-        WHERE UserId NOT IN (16, 37)
-    ";
-    $stmt = sqlsrv_query($sqlConn, $sqlGroupsDDL);
-    if ($stmt === false) {
-        error_log("DDL groups query failed: " . print_r(sqlsrv_errors(), true));
-        return false;
+    $departmentHeadcountArray = [];
+
+    foreach ($headcountArray as $row) {
+        $key = $row['DepartmentId'] . '_' . $row['LocationId'];
+
+        if (!isset($departmentHeadcountArray[$key])) {
+            $departmentHeadcountArray[$key] = [
+                'DepartmentId' => $row['DepartmentId'],
+                'LocationId' => $row['LocationId'],
+                'StandardHeadCount' => 0
+            ];
+        }
+
+        $departmentHeadcountArray[$key]['StandardHeadCount'] += $row['StandardHeadCount'];
     }
-    while ($row = sqlsrv_fetch_array($stmt, SQLSRV_FETCH_ASSOC)) {
-        $groups[$row['LocationId'] . '_' . $row['DepartmentId']] = [
-            'locationId' => (int)$row['LocationId'],
-            'deptId'     => (int)$row['DepartmentId']
+
+    if (sqlsrv_begin_transaction($sqlConn) === false) {
+        return [
+            'success' => false,
+            'message' => 'Failed to start transaction.',
+            'errors' => sqlsrv_errors(SQLSRV_ERR_ERRORS)
         ];
     }
-    sqlsrv_free_stmt($stmt);
 
-    // ---------------------------------------------------------
-    // 2. User 37's assigned locations
-    // ---------------------------------------------------------
-    $user37Locations = [];
-    $stmt = sqlsrv_query($sqlConn, "SELECT DISTINCT LocationId FROM UserLocations WHERE UserId = 37");
-    if ($stmt === false) {
-        error_log("User 37 locations query failed: " . print_r(sqlsrv_errors(), true));
-        return false;
-    }
-    while ($row = sqlsrv_fetch_array($stmt, SQLSRV_FETCH_ASSOC)) {
-        $user37Locations[] = (int)$row['LocationId'];
-    }
-    sqlsrv_free_stmt($stmt);
+    if ($biomaxuserid) {
+        $updatedRecords = 0;
+        $insertedRecords = 0;
+        
+        foreach ($headcountArray as $row) {
+            $checkStmt = sqlsrv_query($sqlConn, "SELECT Id FROM DepartmentDesignationLocationHeadCount WHERE UserId = ? AND DepartmentId = ? AND DesignationId = ? AND LocationId = ?", [ $biomaxuserid, $row['DepartmentId'], $row['DesignationId'], $row['LocationId']]);
 
-    // ---------------------------------------------------------
-    // 3. For each combo, sum ALL subadmins (excluding 16 & 37)
-    //    using GROUP BY UserId so duplicate rows per user cannot
-    //    double-count, then write to User 16 and (if assigned) 37.
-    // ---------------------------------------------------------
-    foreach ($groups as $group) {
+            if ($checkStmt === false) {
+                sqlsrv_rollback($sqlConn);
 
-        $locationId = $group['locationId'];
-        $deptId     = $group['deptId'];
-
-        // ---------- Department total from DL ----------
-        $departmentTotals = 0;
-
-        $sqlDepartment = "
-            SELECT UserId, SUM(StandardHeadCount) AS HC
-            FROM DepartmentLocationHeadCount
-            WHERE LocationId = ? AND DepartmentId = ?
-              AND UserId NOT IN (16, 37)
-            GROUP BY UserId
-        ";
-        $stmt = sqlsrv_query($sqlConn, $sqlDepartment, [$locationId, $deptId]);
-        if ($stmt === false) {
-            error_log("Department source query failed: " . print_r(sqlsrv_errors(), true));
-            return false;
-        }
-        while ($row = sqlsrv_fetch_array($stmt, SQLSRV_FETCH_ASSOC)) {
-            $departmentTotals += (float)$row['HC'];
-        }
-        sqlsrv_free_stmt($stmt);
-
-        // NULL when 0
-        $departmentTotalsToSave = ($departmentTotals > 0) ? $departmentTotals : null;
-
-        // ---------- Designation totals from DDL ----------
-        $designationTotals = [];
-
-        $sqlDesignation = "
-            SELECT UserId, DesignationId, SUM(StandardHeadCount) AS HC
-            FROM DepartmentDesignationLocationHeadCount
-            WHERE LocationId = ? AND DepartmentId = ?
-              AND UserId NOT IN (16, 37)
-            GROUP BY UserId, DesignationId
-        ";
-        $stmt = sqlsrv_query($sqlConn, $sqlDesignation, [$locationId, $deptId]);
-        if ($stmt === false) {
-            error_log("Designation source query failed: " . print_r(sqlsrv_errors(), true));
-            return false;
-        }
-        while ($row = sqlsrv_fetch_array($stmt, SQLSRV_FETCH_ASSOC)) {
-            $designationId = (int)$row['DesignationId'];
-            if (!isset($designationTotals[$designationId])) {
-                $designationTotals[$designationId] = 0;
+                return [
+                    'success' => false,
+                    'message' => 'Failed to check designation headcount.',
+                    'errors' => sqlsrv_errors(SQLSRV_ERR_ERRORS)
+                ];
             }
-            $designationTotals[$designationId] += (float)$row['HC'];
-        }
-        sqlsrv_free_stmt($stmt);
 
-        // ---------- Which masters to write ----------
-        $masterUsers = [16];
-        if (in_array($locationId, $user37Locations, true)) {
-            $masterUsers[] = 37;
-        }
+            $existingRecord = sqlsrv_fetch_array($checkStmt, SQLSRV_FETCH_ASSOC);
+            sqlsrv_free_stmt($checkStmt);
 
-        // ---------- Save Department headcount ----------
-        foreach ($masterUsers as $masterUserId) {
+            if ($existingRecord) {
+                $saveStmt = sqlsrv_query($sqlConn, "UPDATE DepartmentDesignationLocationHeadCount SET StandardHeadCount = ?, UpdatedOn = GETDATE() WHERE UserId = ? AND DepartmentId = ? AND DesignationId = ? AND LocationId = ?", [ $row['StandardHeadCount'], $biomaxuserid, $row['DepartmentId'], $row['DesignationId'], $row['LocationId']]);
 
-            // Clean up duplicate master rows (defense against the +2 snowball)
-            $cleanup = "
-                DELETE FROM DepartmentLocationHeadCount
-                WHERE UserId = ? AND LocationId = ? AND DepartmentId = ?
-                  AND Id NOT IN (
-                      SELECT MIN(Id) FROM DepartmentLocationHeadCount
-                      WHERE UserId = ? AND LocationId = ? AND DepartmentId = ?
-                  )
-            ";
-            sqlsrv_query($sqlConn, $cleanup, [
-                $masterUserId, $locationId, $deptId,
-                $masterUserId, $locationId, $deptId
-            ]);
+                if ($saveStmt === false) {
+                    sqlsrv_rollback($sqlConn);
 
-            $check = sqlsrv_query(
-                $sqlConn,
-                "SELECT Id FROM DepartmentLocationHeadCount
-                 WHERE UserId = ? AND LocationId = ? AND DepartmentId = ?",
-                [$masterUserId, $locationId, $deptId]
-            );
-            if ($check === false) {
-                error_log("Department master check failed: " . print_r(sqlsrv_errors(), true));
-                return false;
-            }
-            $exists = sqlsrv_fetch_array($check, SQLSRV_FETCH_ASSOC);
-            sqlsrv_free_stmt($check);
-
-            if ($exists) {
-                $u = sqlsrv_query(
-                    $sqlConn,
-                    "UPDATE DepartmentLocationHeadCount
-                     SET StandardHeadCount = ?, UpdatedOn = GETDATE()
-                     WHERE UserId = ? AND LocationId = ? AND DepartmentId = ?",
-                    [$departmentTotalsToSave, $masterUserId, $locationId, $deptId]
-                );
-                if ($u === false) {
-                    error_log("Department master update failed: " . print_r(sqlsrv_errors(), true));
-                    return false;
+                    return [
+                        'success' => false,
+                        'message' => 'Failed to update designation headcount.',
+                        'errors' => sqlsrv_errors(SQLSRV_ERR_ERRORS)
+                    ];
                 }
-                sqlsrv_free_stmt($u);
+
+                sqlsrv_free_stmt($saveStmt);
+                $updatedRecords++;
             } else {
-                $i = sqlsrv_query(
-                    $sqlConn,
-                    "INSERT INTO DepartmentLocationHeadCount
-                     (UserId, LocationId, DepartmentId, StandardHeadCount, CreatedOn)
-                     VALUES (?, ?, ?, ?, GETDATE())",
-                    [$masterUserId, $locationId, $deptId, $departmentTotalsToSave]
-                );
-                if ($i === false) {
-                    error_log("Department master insert failed: " . print_r(sqlsrv_errors(), true));
-                    return false;
+                $saveStmt = sqlsrv_query($sqlConn, "INSERT INTO DepartmentDesignationLocationHeadCount (DepartmentId, DesignationId, LocationId, StandardHeadCount, UserId) VALUES (?, ?, ?, ?, ?)", [ $row['DepartmentId'], $row['DesignationId'], $row['LocationId'], $row['StandardHeadCount'], $biomaxuserid]);
+
+                if ($saveStmt === false) {
+                    sqlsrv_rollback($sqlConn);
+
+                    return [
+                        'success' => false,
+                        'message' => 'Failed to insert designation headcount.',
+                        'errors' => sqlsrv_errors(SQLSRV_ERR_ERRORS)
+                    ];
                 }
-                sqlsrv_free_stmt($i);
+
+                sqlsrv_free_stmt($saveStmt);
+                $insertedRecords++;
             }
         }
 
-        // ---------- Save Designation headcount ----------
-        // Include designations already present for the master so we can zero/NULL them out
-        $allDesignationIds = array_keys($designationTotals);
-        foreach ($masterUsers as $masterUserId) {
-            $s = sqlsrv_query(
-                $sqlConn,
-                "SELECT DesignationId FROM DepartmentDesignationLocationHeadCount
-                 WHERE UserId = ? AND LocationId = ? AND DepartmentId = ?",
-                [$masterUserId, $locationId, $deptId]
-            );
-            if ($s === false) {
-                error_log("Existing designation lookup failed: " . print_r(sqlsrv_errors(), true));
-                return false;
+        $updatedDepartmentRecords = 0;
+        $insertedDepartmentRecords = 0;
+
+        foreach ($departmentHeadcountArray as $row) {
+            $checkStmt = sqlsrv_query($sqlConn, "SELECT Id FROM DepartmentLocationHeadCount WHERE UserId = ? AND DepartmentId = ? AND LocationId = ?", [$biomaxuserid, $row['DepartmentId'], $row['LocationId']]);
+
+            if ($checkStmt === false) {
+                sqlsrv_rollback($sqlConn);
+
+                return [
+                    'success' => false,
+                    'message' => 'Failed to check department headcount.',
+                    'errors' => sqlsrv_errors(SQLSRV_ERR_ERRORS)
+                ];
             }
-            while ($r = sqlsrv_fetch_array($s, SQLSRV_FETCH_ASSOC)) {
-                $allDesignationIds[] = (int)$r['DesignationId'];
-            }
-            sqlsrv_free_stmt($s);
-        }
-        $allDesignationIds = array_unique($allDesignationIds);
 
-        foreach ($masterUsers as $masterUserId) {
-            foreach ($allDesignationIds as $designationId) {
+            $existingRecord = sqlsrv_fetch_array($checkStmt, SQLSRV_FETCH_ASSOC);
+            sqlsrv_free_stmt($checkStmt);
 
-                $designationId = (int)$designationId;
-                $designationTotal = $designationTotals[$designationId] ?? 0;
-                $designationTotalToSave = ($designationTotal > 0) ? $designationTotal : null;
+            if ($existingRecord) {
+                $saveStmt = sqlsrv_query($sqlConn, "UPDATE DepartmentLocationHeadCount SET StandardHeadCount = ?, UpdatedOn = GETDATE() WHERE UserId = ? AND DepartmentId = ? AND LocationId = ?", [$row['StandardHeadCount'], $biomaxuserid, $row['DepartmentId'], $row['LocationId']]);
 
-                // Cleanup duplicate DDL master rows
-                $cleanup = "
-                    DELETE FROM DepartmentDesignationLocationHeadCount
-                    WHERE UserId = ? AND LocationId = ? AND DepartmentId = ? AND DesignationId = ?
-                      AND Id NOT IN (
-                          SELECT MIN(Id) FROM DepartmentDesignationLocationHeadCount
-                          WHERE UserId = ? AND LocationId = ? AND DepartmentId = ? AND DesignationId = ?
-                      )
-                ";
-                sqlsrv_query($sqlConn, $cleanup, [
-                    $masterUserId, $locationId, $deptId, $designationId,
-                    $masterUserId, $locationId, $deptId, $designationId
-                ]);
+                if ($saveStmt === false) {
+                    sqlsrv_rollback($sqlConn);
 
-                $check = sqlsrv_query(
-                    $sqlConn,
-                    "SELECT Id FROM DepartmentDesignationLocationHeadCount
-                     WHERE UserId = ? AND LocationId = ? AND DepartmentId = ? AND DesignationId = ?",
-                    [$masterUserId, $locationId, $deptId, $designationId]
-                );
-                if ($check === false) {
-                    error_log("Designation master check failed: " . print_r(sqlsrv_errors(), true));
-                    return false;
+                    return [
+                        'success' => false,
+                        'message' => 'Failed to update department headcount.',
+                        'errors' => sqlsrv_errors(SQLSRV_ERR_ERRORS)
+                    ];
                 }
-                $exists = sqlsrv_fetch_array($check, SQLSRV_FETCH_ASSOC);
-                sqlsrv_free_stmt($check);
 
-                if ($exists) {
-                    $u = sqlsrv_query(
-                        $sqlConn,
-                        "UPDATE DepartmentDesignationLocationHeadCount
-                         SET StandardHeadCount = ?, UpdatedOn = GETDATE()
-                         WHERE UserId = ? AND LocationId = ? AND DepartmentId = ? AND DesignationId = ?",
-                        [$designationTotalToSave, $masterUserId, $locationId, $deptId, $designationId]
-                    );
-                    if ($u === false) {
-                        error_log("Designation master update failed: " . print_r(sqlsrv_errors(), true));
-                        return false;
-                    }
-                    sqlsrv_free_stmt($u);
-                } else {
-                    $i = sqlsrv_query(
-                        $sqlConn,
-                        "INSERT INTO DepartmentDesignationLocationHeadCount
-                         (UserId, LocationId, DepartmentId, DesignationId, StandardHeadCount, CreatedOn)
-                         VALUES (?, ?, ?, ?, ?, GETDATE())",
-                        [$masterUserId, $locationId, $deptId, $designationId, $designationTotalToSave]
-                    );
-                    if ($i === false) {
-                        error_log("Designation master insert failed: " . print_r(sqlsrv_errors(), true));
-                        return false;
-                    }
-                    sqlsrv_free_stmt($i);
+                sqlsrv_free_stmt($saveStmt);
+                $updatedDepartmentRecords++;
+            } else {
+                $saveStmt = sqlsrv_query($sqlConn, "INSERT INTO DepartmentLocationHeadCount (DepartmentId, LocationId, StandardHeadCount, UserId) VALUES (?, ?, ?, ?)", [$row['DepartmentId'], $row['LocationId'], $row['StandardHeadCount'], $biomaxuserid]);
+
+                if ($saveStmt === false) {
+                    sqlsrv_rollback($sqlConn);
+
+                    return [
+                        'success' => false,
+                        'message' => 'Failed to insert department headcount.',
+                        'errors' => sqlsrv_errors(SQLSRV_ERR_ERRORS)
+                    ];
                 }
+
+                sqlsrv_free_stmt($saveStmt);
+                $insertedDepartmentRecords++;
             }
         }
-
-        error_log(
-            "Master headcount recalculated. " .
-            "LocationId: $locationId, DepartmentId: $deptId, " .
-            "DepartmentTotal: " . var_export($departmentTotalsToSave, true) . ", " .
-            "DesignationTotals: " . json_encode($designationTotals)
-        );
     }
 
-    error_log("Global master headcount recalculation completed. Total combinations: " . count($groups));
-    return true;
+    if (sqlsrv_commit($sqlConn) === false) {
+        $errors = sqlsrv_errors(SQLSRV_ERR_ERRORS);
+        sqlsrv_rollback($sqlConn);
+
+        return [
+            'success' => false,
+            'message' => 'Failed to commit headcount synchronization.',
+            'errors' => $errors
+        ];
+    }
+
+    $damanPlantUserId = 37;
+
+    $departmentIds = [];
+    $locationIds = [];
+    $headcountArray37 = [];
+    $departmentHeadcountArray37 = [];
+
+    $updatedRecords37 = 0;
+    $insertedRecords37 = 0;
+    $updatedDepartmentRecords37 = 0;
+    $insertedDepartmentRecords37 = 0;
+
+    $departmentStmt = sqlsrv_query($sqlConn, "SELECT DepartmentId FROM UserDepartments WHERE UserId = ?", [$damanPlantUserId]);
+
+    if ($departmentStmt === false) {
+        return [
+            'success' => false,
+            'message' => 'Failed to fetch Daman Plant departments.',
+            'errors' => sqlsrv_errors(SQLSRV_ERR_ERRORS)
+        ];
+    }
+
+    while ($row = sqlsrv_fetch_array($departmentStmt, SQLSRV_FETCH_ASSOC)) {
+        $departmentIds[] = $row['DepartmentId'];
+    }
+
+    sqlsrv_free_stmt($departmentStmt);
+
+    $locationStmt = sqlsrv_query($sqlConn, "SELECT LocationId FROM UserLocations WHERE UserId = ?", [$damanPlantUserId]);
+
+    if ($locationStmt === false) {
+        return [
+            'success' => false,
+            'message' => 'Failed to fetch Daman Plant locations.',
+            'errors' => sqlsrv_errors(SQLSRV_ERR_ERRORS)
+        ];
+    }
+
+    while ($row = sqlsrv_fetch_array($locationStmt, SQLSRV_FETCH_ASSOC)) {
+        $locationIds[] = $row['LocationId'];
+    }
+
+    sqlsrv_free_stmt($locationStmt);
+
+    if (count($departmentIds) > 0 && count($locationIds) > 0) {
+        $departmentPlaceholders = implode(',', array_fill(0, count($departmentIds), '?'));
+        $locationPlaceholders = implode(',', array_fill(0, count($locationIds), '?'));
+
+        $params = array_merge(array_values($departmentIds), array_values($locationIds));
+
+        $stmt37 = sqlsrv_query($sqlConn, "SELECT DepartmentId, DesignationId, LocationId, StandardHeadCount FROM DepartmentDesignationLocationHeadCount WHERE UserId NOT IN (16, 37) AND StandardHeadCount IS NOT NULL AND DepartmentId IN ($departmentPlaceholders) AND LocationId IN ($locationPlaceholders)", $params);
+
+        if ($stmt37 === false) {
+            return [
+                'success' => false,
+                'message' => 'Failed to fetch Daman Plant source headcount.',
+                'errors' => sqlsrv_errors(SQLSRV_ERR_ERRORS)
+            ];
+        }
+
+        while ($row = sqlsrv_fetch_array($stmt37, SQLSRV_FETCH_ASSOC)) {
+            $key = $row['DepartmentId'] . '_' . $row['DesignationId'] . '_' . $row['LocationId'];
+
+            if (!isset($headcountArray37[$key])) {
+                $headcountArray37[$key] = [
+                    'DepartmentId' => $row['DepartmentId'],
+                    'DesignationId' => $row['DesignationId'],
+                    'LocationId' => $row['LocationId'],
+                    'StandardHeadCount' => 0
+                ];
+            }
+
+            $headcountArray37[$key]['StandardHeadCount'] += (int)$row['StandardHeadCount'];
+        }
+
+        sqlsrv_free_stmt($stmt37);
+
+        foreach ($headcountArray37 as $row) {
+            $key = $row['DepartmentId'] . '_' . $row['LocationId'];
+
+            if (!isset($departmentHeadcountArray37[$key])) {
+                $departmentHeadcountArray37[$key] = [
+                    'DepartmentId' => $row['DepartmentId'],
+                    'LocationId' => $row['LocationId'],
+                    'StandardHeadCount' => 0
+                ];
+            }
+
+            $departmentHeadcountArray37[$key]['StandardHeadCount'] += $row['StandardHeadCount'];
+        }
+
+        if (sqlsrv_begin_transaction($sqlConn) === false) {
+            return [
+                'success' => false,
+                'message' => 'Failed to start Daman Plant transaction.',
+                'errors' => sqlsrv_errors(SQLSRV_ERR_ERRORS)
+            ];
+        }
+
+        foreach ($headcountArray37 as $row) {
+            $checkStmt = sqlsrv_query($sqlConn, "SELECT Id FROM DepartmentDesignationLocationHeadCount WHERE UserId = ? AND DepartmentId = ? AND DesignationId = ? AND LocationId = ?", [$damanPlantUserId, $row['DepartmentId'], $row['DesignationId'], $row['LocationId']]);
+
+            if ($checkStmt === false) {
+                sqlsrv_rollback($sqlConn);
+
+                return [
+                    'success' => false,
+                    'message' => 'Failed to check Daman Plant designation headcount.',
+                    'errors' => sqlsrv_errors(SQLSRV_ERR_ERRORS)
+                ];
+            }
+
+            $existingRecord = sqlsrv_fetch_array($checkStmt, SQLSRV_FETCH_ASSOC);
+            sqlsrv_free_stmt($checkStmt);
+
+            if ($existingRecord) {
+                $saveStmt = sqlsrv_query($sqlConn, "UPDATE DepartmentDesignationLocationHeadCount SET StandardHeadCount = ?, UpdatedOn = GETDATE() WHERE UserId = ? AND DepartmentId = ? AND DesignationId = ? AND LocationId = ?", [$row['StandardHeadCount'], $damanPlantUserId, $row['DepartmentId'], $row['DesignationId'], $row['LocationId']]);
+
+                if ($saveStmt === false) {
+                    sqlsrv_rollback($sqlConn);
+
+                    return [
+                        'success' => false,
+                        'message' => 'Failed to update Daman Plant designation headcount.',
+                        'errors' => sqlsrv_errors(SQLSRV_ERR_ERRORS)
+                    ];
+                }
+
+                sqlsrv_free_stmt($saveStmt);
+                $updatedRecords37++;
+            } else {
+                $saveStmt = sqlsrv_query($sqlConn, "INSERT INTO DepartmentDesignationLocationHeadCount (DepartmentId, DesignationId, LocationId, StandardHeadCount, UserId) VALUES (?, ?, ?, ?, ?)", [$row['DepartmentId'], $row['DesignationId'], $row['LocationId'], $row['StandardHeadCount'], $damanPlantUserId]);
+
+                if ($saveStmt === false) {
+                    sqlsrv_rollback($sqlConn);
+
+                    return [
+                        'success' => false,
+                        'message' => 'Failed to insert Daman Plant designation headcount.',
+                        'errors' => sqlsrv_errors(SQLSRV_ERR_ERRORS)
+                    ];
+                }
+
+                sqlsrv_free_stmt($saveStmt);
+                $insertedRecords37++;
+            }
+        }
+
+        foreach ($departmentHeadcountArray37 as $row) {
+            $checkStmt = sqlsrv_query($sqlConn, "SELECT Id FROM DepartmentLocationHeadCount WHERE UserId = ? AND DepartmentId = ? AND LocationId = ?", [$damanPlantUserId, $row['DepartmentId'], $row['LocationId']]);
+
+            if ($checkStmt === false) {
+                sqlsrv_rollback($sqlConn);
+
+                return [
+                    'success' => false,
+                    'message' => 'Failed to check Daman Plant department headcount.',
+                    'errors' => sqlsrv_errors(SQLSRV_ERR_ERRORS)
+                ];
+            }
+
+            $existingRecord = sqlsrv_fetch_array($checkStmt, SQLSRV_FETCH_ASSOC);
+            sqlsrv_free_stmt($checkStmt);
+
+            if ($existingRecord) {
+                $saveStmt = sqlsrv_query($sqlConn, "UPDATE DepartmentLocationHeadCount SET StandardHeadCount = ?, UpdatedOn = GETDATE() WHERE UserId = ? AND DepartmentId = ? AND LocationId = ?", [$row['StandardHeadCount'], $damanPlantUserId, $row['DepartmentId'], $row['LocationId']]);
+
+                if ($saveStmt === false) {
+                    sqlsrv_rollback($sqlConn);
+
+                    return [
+                        'success' => false,
+                        'message' => 'Failed to update Daman Plant department headcount.',
+                        'errors' => sqlsrv_errors(SQLSRV_ERR_ERRORS)
+                    ];
+                }
+
+                sqlsrv_free_stmt($saveStmt);
+                $updatedDepartmentRecords37++;
+            } else {
+                $saveStmt = sqlsrv_query($sqlConn, "INSERT INTO DepartmentLocationHeadCount (DepartmentId, LocationId, StandardHeadCount, UserId) VALUES (?, ?, ?, ?)", [$row['DepartmentId'], $row['LocationId'], $row['StandardHeadCount'], $damanPlantUserId]);
+
+                if ($saveStmt === false) {
+                    sqlsrv_rollback($sqlConn);
+
+                    return [
+                        'success' => false,
+                        'message' => 'Failed to insert Daman Plant department headcount.',
+                        'errors' => sqlsrv_errors(SQLSRV_ERR_ERRORS)
+                    ];
+                }
+
+                sqlsrv_free_stmt($saveStmt);
+                $insertedDepartmentRecords37++;
+            }
+        }
+
+        if (sqlsrv_commit($sqlConn) === false) {
+            $errors = sqlsrv_errors(SQLSRV_ERR_ERRORS);
+            sqlsrv_rollback($sqlConn);
+
+            return [
+                'success' => false,
+                'message' => 'Failed to commit Daman Plant headcount synchronization.',
+                'errors' => $errors
+            ];
+        }
+    }
+
+    return [
+        'success' => true,
+        'message' => 'Headcount synchronized successfully.',
+
+        'biomaxUserId' => $biomaxuserid,
+
+        'biomaxDesignationHeadcount' => [
+            'totalGroups' => count($headcountArray),
+            'updatedRecords' => $updatedRecords,
+            'insertedRecords' => $insertedRecords
+        ],
+
+        'biomaxDepartmentHeadcount' => [
+            'totalGroups' => count($departmentHeadcountArray),
+            'updatedRecords' => $updatedDepartmentRecords,
+            'insertedRecords' => $insertedDepartmentRecords
+        ],
+
+        'damanPlantUserId' => $damanPlantUserId,
+
+        'damanPlantDesignationHeadcount' => [
+            'totalGroups' => count($headcountArray37),
+            'updatedRecords' => $updatedRecords37,
+            'insertedRecords' => $insertedRecords37
+        ],
+
+        'damanPlantDepartmentHeadcount' => [
+            'totalGroups' => count($departmentHeadcountArray37),
+            'updatedRecords' => $updatedDepartmentRecords37,
+            'insertedRecords' => $insertedDepartmentRecords37
+        ]
+    ];
 }
 
 function saveDesignationHeadcountGroup($sqlConn, $targetUserId, $deptId, $locationId, $items) {
     foreach ($items as $desigId => $hc) {
-        $checkStmt = sqlsrv_query($sqlConn, "SELECT Id FROM DepartmentDesignationLocationHeadCount WHERE UserId = ? AND DepartmentId = ? AND DesignationId = ? AND LocationId = ?", [$targetUserId, $deptId, $desigId, $locationId]);
+        $checkStmt = sqlsrv_query($sqlConn,"SELECT Id FROM DepartmentDesignationLocationHeadCountWHERE UserId = ? AND DepartmentId = ? AND DesignationId = ? AND LocationId = ?", [$targetUserId, $deptId, $desigId, $locationId]);
 
         if ($checkStmt === false) {
             return [
@@ -5317,7 +5485,6 @@ function saveDesignationHeadcountGroup($sqlConn, $targetUserId, $deptId, $locati
         if ($existingRow === false) {
             $errors = sqlsrv_errors(SQLSRV_ERR_ERRORS);
             sqlsrv_free_stmt($checkStmt);
-
             return [
                 'success' => false,
                 'message' => 'Failed to read designation STD HC.',
@@ -5327,10 +5494,15 @@ function saveDesignationHeadcountGroup($sqlConn, $targetUserId, $deptId, $locati
 
         sqlsrv_free_stmt($checkStmt);
 
-        if ($existingRow) {
-            $saveStmt = sqlsrv_query($sqlConn, "UPDATE DepartmentDesignationLocationHeadCount SET StandardHeadCount = ?, UpdatedOn = GETDATE() WHERE UserId = ? AND DepartmentId = ? AND DesignationId = ? AND LocationId = ?", [$hc, $targetUserId, $deptId, $desigId, $locationId]);
+        // If value is null → delete the row (means "not set")
+        if ($hc === null) {
+            $saveStmt = sqlsrv_query($sqlConn,"DELETE FROM DepartmentDesignationLocationHeadCountWHERE UserId = ? AND DepartmentId = ? AND DesignationId = ? AND LocationId = ?",[$targetUserId, $deptId, $desigId, $locationId]);
         } else {
-            $saveStmt = sqlsrv_query($sqlConn, "INSERT INTO DepartmentDesignationLocationHeadCount (UserId, DepartmentId, DesignationId, LocationId, StandardHeadCount, CreatedOn) VALUES (?, ?, ?, ?, ?, GETDATE())", [$targetUserId, $deptId, $desigId, $locationId, $hc]);
+            if ($existingRow) {
+                $saveStmt = sqlsrv_query($sqlConn,"UPDATE DepartmentDesignationLocationHeadCountSET StandardHeadCount = ?, UpdatedOn = GETDATE()WHERE UserId = ? AND DepartmentId = ? AND DesignationId = ? AND LocationId = ?",[$hc, $targetUserId, $deptId, $desigId, $locationId]);
+            } else {
+                $saveStmt = sqlsrv_query($sqlConn, "INSERT INTO DepartmentDesignationLocationHeadCount (UserId, DepartmentId, DesignationId, LocationId, StandardHeadCount, CreatedOn) VALUES (?, ?, ?, ?, ?, GETDATE())", [$targetUserId, $deptId, $desigId, $locationId, $hc]);
+            }
         }
 
         if ($saveStmt === false) {
@@ -5344,7 +5516,7 @@ function saveDesignationHeadcountGroup($sqlConn, $targetUserId, $deptId, $locati
         sqlsrv_free_stmt($saveStmt);
     }
 
-    $totalStmt = sqlsrv_query($sqlConn, "SELECT ISNULL(SUM(StandardHeadCount), 0) AS TotalHC FROM DepartmentDesignationLocationHeadCount WHERE UserId = ? AND DepartmentId = ? AND LocationId = ?", [$targetUserId, $deptId, $locationId]);
+    $totalStmt = sqlsrv_query($sqlConn, "SELECT SUM(StandardHeadCount) AS TotalHCFROM DepartmentDesignationLocationHeadCountWHERE UserId = ? AND DepartmentId = ? AND LocationId = ?",[$targetUserId, $deptId, $locationId]);
 
     if ($totalStmt === false) {
         return [
@@ -5359,7 +5531,6 @@ function saveDesignationHeadcountGroup($sqlConn, $targetUserId, $deptId, $locati
     if ($totalRow === false) {
         $errors = sqlsrv_errors(SQLSRV_ERR_ERRORS);
         sqlsrv_free_stmt($totalStmt);
-
         return [
             'success' => false,
             'message' => 'Failed to read department STD HC total.',
@@ -5368,7 +5539,12 @@ function saveDesignationHeadcountGroup($sqlConn, $targetUserId, $deptId, $locati
     }
 
     sqlsrv_free_stmt($totalStmt);
-    $totalStdHC = (int)($totalRow['TotalHC'] ?? 0);
+
+    // Preserve null — do NOT force to 0
+    $totalStdHC = null;
+    if ($totalRow['TotalHC'] !== null) {
+        $totalStdHC = intval($totalRow['TotalHC']);
+    }
 
     $checkDeptStmt = sqlsrv_query($sqlConn, "SELECT Id FROM DepartmentLocationHeadCount WHERE UserId = ? AND DepartmentId = ? AND LocationId = ?", [$targetUserId, $deptId, $locationId]);
 
@@ -5385,7 +5561,6 @@ function saveDesignationHeadcountGroup($sqlConn, $targetUserId, $deptId, $locati
     if ($existingDeptRow === false) {
         $errors = sqlsrv_errors(SQLSRV_ERR_ERRORS);
         sqlsrv_free_stmt($checkDeptStmt);
-
         return [
             'success' => false,
             'message' => 'Failed to read department STD HC.',
@@ -5395,10 +5570,15 @@ function saveDesignationHeadcountGroup($sqlConn, $targetUserId, $deptId, $locati
 
     sqlsrv_free_stmt($checkDeptStmt);
 
-    if ($existingDeptRow) {
-        $saveDeptStmt = sqlsrv_query($sqlConn, "UPDATE DepartmentLocationHeadCount SET StandardHeadCount = ?, UpdatedOn = GETDATE() WHERE UserId = ? AND DepartmentId = ? AND LocationId = ?", [$totalStdHC, $targetUserId, $deptId, $locationId]);
+    // If total is null → delete the department row (means "not set")
+    if ($totalStdHC === null) {
+        $saveDeptStmt = sqlsrv_query($sqlConn, "DELETE FROM DepartmentLocationHeadCount WHERE UserId = ? AND DepartmentId = ? AND LocationId = ?", [$targetUserId, $deptId, $locationId]);
     } else {
-        $saveDeptStmt = sqlsrv_query($sqlConn, "INSERT INTO DepartmentLocationHeadCount (UserId, DepartmentId, LocationId, StandardHeadCount, CreatedOn) VALUES (?, ?, ?, ?, GETDATE())", [$targetUserId, $deptId, $locationId, $totalStdHC] );
+        if ($existingDeptRow) {
+            $saveDeptStmt = sqlsrv_query($sqlConn, "UPDATE DepartmentLocationHeadCount SET StandardHeadCount = ?, UpdatedOn = GETDATE() WHERE UserId = ? AND DepartmentId = ? AND LocationId = ?", [$totalStdHC, $targetUserId, $deptId, $locationId]);
+        } else {
+            $saveDeptStmt = sqlsrv_query($sqlConn, "INSERT INTO DepartmentLocationHeadCount (UserId, DepartmentId, LocationId, StandardHeadCount, CreatedOn) VALUES (?, ?, ?, ?, GETDATE())", [$targetUserId, $deptId, $locationId, $totalStdHC]);
+        }
     }
 
     if ($saveDeptStmt === false) {
@@ -5431,7 +5611,9 @@ function handleBulkUpdateDesignationStdHC($input) {
     $targetUserId = intval($input['targetUserId'] ?? 0);
 
     if (!empty($_SESSION['isMaster'])) {
-        $targetUserId = $targetUserId > 0 ? $targetUserId : $loggedInUserId;
+        if ($targetUserId <= 0) {
+            $targetUserId = $loggedInUserId;
+        }
     } else {
         $targetUserId = $loggedInUserId;
     }
@@ -5467,7 +5649,17 @@ function handleBulkUpdateDesignationStdHC($input) {
                 ];
             }
 
-            $groups[$key]['items'][$desigId] = intval($item['std_hc']);
+            // Preserve null — do NOT convert to 0
+            $rawHc = null;
+            if (array_key_exists('std_hc', $item)) {
+                $rawHc = $item['std_hc'];
+            }
+
+            if ($rawHc === null || $rawHc === '') {
+                $groups[$key]['items'][$desigId] = null;
+            } else {
+                $groups[$key]['items'][$desigId] = intval($rawHc);
+            }
         }
     }
 
@@ -5481,22 +5673,19 @@ function handleBulkUpdateDesignationStdHC($input) {
     }
 
     foreach ($groups as $group) {
-        $result = saveDesignationHeadcountGroup($sqlConn, $targetUserId, $group['deptId'], $group['locationId'], $group['items']);
+        $result = saveDesignationHeadcountGroup(
+            $sqlConn,
+            $targetUserId,
+            $group['deptId'],
+            $group['locationId'],
+            $group['items']
+        );
 
         if (!$result['success']) {
             sqlsrv_rollback($sqlConn);
             echo json_encode($result);
             return;
         }
-    }
-
-    if (!empty($groups) && recalculateMasterHeadcount($sqlConn) === false) {
-        sqlsrv_rollback($sqlConn);
-        echo json_encode([
-            'success' => false,
-            'message' => 'Headcounts were not saved because master headcount recalculation failed.'
-        ]);
-        return;
     }
 
     if (!sqlsrv_commit($sqlConn)) {
@@ -5511,9 +5700,23 @@ function handleBulkUpdateDesignationStdHC($input) {
         return;
     }
 
+    if (!empty($groups)) {
+        $masterSyncResult = syncMasterUserHeadcount($sqlConn);
+
+        if (!$masterSyncResult['success']) {
+            echo json_encode([
+                'success' => false,
+                'message' => 'Subuser headcount saved, but master headcount synchronization failed.',
+                'masterSyncResult' => $masterSyncResult
+            ]);
+            return;
+        }
+    }
+
     echo json_encode([
         'success' => true,
-        'message' => 'Designation Standard Head Count saved successfully.'
+        'message' => 'Designation Standard Head Count saved successfully.',
+        'masterSyncResult' => $masterSyncResult
     ]);
 }
 
