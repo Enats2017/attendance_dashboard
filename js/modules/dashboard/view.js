@@ -11,6 +11,22 @@
     }
 
     Object.assign(AttendanceView.prototype, {
+        // Users who should NOT see the "(N m/c's)" machine count on the dashboard
+        HIDE_MACHINE_COUNT_USER_IDS: [16, 37],
+
+        _shouldShowMachineCount() {
+            const user = window.HRMS_USER || {};
+            let loggedInUserId = Number(user.id);
+            if (!loggedInUserId) {
+                loggedInUserId = Number(user.userId);
+            }
+
+            if (this.HIDE_MACHINE_COUNT_USER_IDS.includes(loggedInUserId)) {
+                return false;
+            }
+            return true;
+        },
+
         _renderDashboardSummaryCards(emps, stats, model, logs, empMap) {
             const dayLogs = [];
             this._dashChipSources = {};
@@ -68,6 +84,14 @@
             // --- Headcount: Required / Available / Gap ---
             const requiredCountRaw = model.getRequiredHeadcount();
             const requiredCount = (requiredCountRaw === null || requiredCountRaw === undefined) ? '-' : requiredCountRaw;
+            const totalMachines = model.getTotalMachines();
+
+            // Machine count line is hidden for users 16 and 37
+            let requiredMachinesLine = "";
+            if (this._shouldShowMachineCount()) {
+                requiredMachinesLine = `<span class="stat-card-sub" style="color:#334155;font-weight:600;">(${totalMachines} m/c's)</span>`;
+            }
+
             const availableCount = emps.length;
             const gapCountRaw = model.getGapHeadcount();
             const gapCount = (gapCountRaw === null || gapCountRaw === undefined) ? '-' : gapCountRaw;
@@ -98,6 +122,7 @@
                 <div class="stat-content" style="display:flex; flex-direction:column; align-items:center; width:100%; text-align:center;">
                     <span class="stat-label">Required</span>
                     <span class="stat-value">${requiredCount}</span>
+                    ${requiredMachinesLine}
                     <span class="stat-card-hint">↓ click to view</span>
                 </div>
             </div>
@@ -1263,7 +1288,18 @@
                 const val = Number.isFinite(numericValue) ? numericValue : 0;
                 const rawLocationName = loc.locationName;
                 const locationName = rawLocationName == null || String(rawLocationName).trim() === "" ? "undefined" : String(rawLocationName).trim();
-            
+
+                // Number of machines at this location (0 when not set)
+                let locationMachines = 0;
+                if (loc.machines) {
+                    locationMachines = loc.machines;
+                }
+                // Machine count line is hidden for users 16 and 37
+                let machinesLine = "";
+                if (this._shouldShowMachineCount()) {
+                    machinesLine = `<span class="stat-card-sub" style="color:#334155;font-weight:600;">(${locationMachines} m/c's)</span>`;
+                }
+
                 return `
                 <div class="stat-card ${colorCls[i % colorCls.length]} stat-card-clickable"
                     data-headcount-location="${loc.locationId}"
@@ -1272,6 +1308,7 @@
                     <div class="stat-content">
                         <span class="stat-label">${this._escapeAttr(locationName)}</span>
                         <span class="stat-value">${val}</span>
+                        ${machinesLine}
                         <span class="stat-card-hint">↓ click to view</span>
                     </div>
                 </div>

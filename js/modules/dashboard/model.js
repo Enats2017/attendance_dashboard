@@ -16,6 +16,14 @@
                 return (val === undefined || val === null) ? null : val;
             },
 
+            getTotalMachines() {
+                const total = this.state.dashboardData?.totalMachines;
+                if (total === undefined || total === null) {
+                    return 0;
+                }
+                return total;
+            },
+
             getGapHeadcount() {
                 return (this.state.dashboardData?.gapHeadcount) || 0;
             },
