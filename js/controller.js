@@ -86,9 +86,10 @@ class AttendanceController {
                 case 'earlyOut':    
                     items = this.model.getEarlyOutEmployees();    
                     break;
-                case 'manualPunch':                                   
-                    items = this.model.getManualPunchEmployees();      
-                    break;           
+                case 'manualPunch':
+                    // Show Manual In / Manual Out / Manual In-Out sub-cards first; their clicks open the table
+                    this.view._showManualPunchSubCards(null);
+                    return;
                 case "staffList": {
                     const data = this.view._currentStaffSummaryData;
                     if (data && data.isDashboard) {

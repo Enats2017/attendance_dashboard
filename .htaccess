@@ -1,0 +1,8 @@
+# Make browsers check with the server on every load, so a normal reload
+# always shows the latest version (unchanged files still return a fast 304).
+<IfModule mod_headers.c>
+    <FilesMatch "\.(html|htm|php|js|css|json)$">
+        Header set Cache-Control "no-cache, must-revalidate"
+        Header unset Expires
+    </FilesMatch>
+</IfModule>

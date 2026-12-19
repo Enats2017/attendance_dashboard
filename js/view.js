@@ -2172,6 +2172,9 @@ class AttendanceView {
             newJoined: "🆕 New Joined Employees",
             singlePunch: "⚡ Single Punch Employees",
             manualPunch: "✏️ Manual Punch Employees",
+            manualIn: "✏️ Manual In Employees",
+            manualOut: "✏️ Manual Out Employees",
+            manualInOut: "✏️ Manual In-Out Employees",
             lateIn: "🕐 Late In Employees",
             earlyOut: "🚪 Early Out Employees",
             staffList: "👔 Staff Employees",
@@ -2628,6 +2631,10 @@ class AttendanceView {
                             }
                             if (isManualPunchShift) {
                                 return "✏️ Manual Punch — Shift: " + key.replace("manualPunchShift_", "");
+                            }
+                            const manualSub = key.match(/^(manualIn|manualOut|manualInOut)_(.+)$/);
+                            if (manualSub) {
+                                return titleMap[manualSub[1]] + " — " + manualSub[2];
                             }
                             if (isManualPunchAll) {
                                 return "✏️ All Manual Punches";

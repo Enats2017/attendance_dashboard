@@ -9,7 +9,13 @@
 ini_set('display_errors', 0);
 error_reporting(0);
 ini_set('memory_limit', '5120M');        
-ini_set('max_execution_time', 800);      
+ini_set('max_execution_time', 800);
+
+// Speed: gzip-compress the JSON response when the browser supports it (large dashboard payloads shrink ~10x).
+// ob_gzhandler checks Accept-Encoding itself; skipped if the server already compresses PHP output.
+if (!ini_get('zlib.output_compression') && extension_loaded('zlib')) {
+    ob_start('ob_gzhandler');
+}
 
 header('Content-Type: application/json');
 session_start();
@@ -89,6 +95,12 @@ $input = json_decode(file_get_contents('php://input'), true);
 if (!$input) $input = array_merge($_GET, $_POST);
 //
 $action = isset($input['action']) ? $input['action'] : '';
+
+// Speed: release the session lock for actions that only read the session, so parallel requests
+// from the same browser are not queued behind a slow one. $_SESSION stays readable after this.
+if (!in_array($action, ['login', 'setup_password', 'logout'], true)) {
+    session_write_close();
+}
 
 switch ($action) {
     case 'login':
@@ -2885,13 +2897,18 @@ function isShiftTimeMatch($punchTime, $shiftTime, $minutesBefore, $minutesAfter)
 }
 
 function overtimeDebugLog($message) {
-    $logFile = __DIR__ . '/dashboard_debug.log';
-
-    file_put_contents(
-        $logFile,
-        '[' . date('Y-m-d H:i:s') . '] ' . $message . PHP_EOL,
-        FILE_APPEND
-    );
+    // Speed: collect lines in memory and write them to the log in one go at the end of the request,
+    // instead of opening the file once per employee. Log content is unchanged.
+    static $buffer = null;
+    if ($buffer === null) {
+        $buffer = [];
+        register_shutdown_function(function () use (&$buffer) {
+            if (!empty($buffer)) {
+                file_put_contents(__DIR__ . '/dashboard_debug.log', implode('', $buffer), FILE_APPEND);
+            }
+        });
+    }
+    $buffer[] = '[' . date('Y-m-d H:i:s') . '] ' . $message . PHP_EOL;
 }
 
 /**

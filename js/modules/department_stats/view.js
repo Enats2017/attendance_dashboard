@@ -80,6 +80,22 @@
             if (cardKey === "newJoined" || cardKey === "resigned") {
                 this._resetJoinExitPanels();
             }
+
+            // Manual Punch chips show the Manual In / Out / In-Out sub-cards for that category (not the table)
+            if (cardKey === "manualPunch") {
+                document.querySelectorAll(".stat-card-clickable, .stat-category-item").forEach(el => el.classList.remove("active"));
+                const mpCard = this.app.querySelector(`.stat-card-clickable[data-card-key="manualPunch"]`);
+                if (mpCard) {
+                    mpCard.classList.add("active");
+                }
+                const mpChip = this.app.querySelector(`.stat-category-item[data-card-key="manualPunch"][data-category="${category}"]`);
+                if (mpChip) {
+                    mpChip.classList.add("active");
+                }
+                this._showManualPunchSubCards(category);
+                return;
+            }
+
             const dayLogs = this._currentSummaryDayLogs || [];
             const empMap = this._currentSummaryEmpMap || {};
 
