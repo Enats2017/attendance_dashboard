@@ -1,7 +1,5 @@
 class OvertimeModel {
     constructor() {
-        this.OVERTIME_PILOT_IDS = [28];
-
         this.state = {
             filters: null,
             data: null,
@@ -74,61 +72,11 @@ class OvertimeModel {
     }
 
     /* =========================================================
-     * Access control
-     * ========================================================= */
-    _getCurrentUserId() {
-        const u = window.HRMS_USER || {};
-        const candidates = [u.id, u.userId, u.user_id, u.UserId, u.ID];
-
-        for (const c of candidates) {
-            const n = Number(c);
-
-            if (!Number.isNaN(n) && n > 0) {
-                return n;
-            }
-        }
-
-        let attr = "";
-
-        if (document.body && document.body.dataset) {
-            attr = document.body.dataset.userId;
-        }
-
-        if (attr) {
-            const n = Number(attr);
-
-            if (!Number.isNaN(n) && n > 0) {
-                return n;
-            }
-        }
-
-        return 0;
-    }
-
-    _canViewOvertime() {
-        const currentUserId = this._getCurrentUserId();
-        return this.OVERTIME_PILOT_IDS.includes(currentUserId);
-    }
-
-    canView() {
-        return this._canViewOvertime();
-    }
-
-    /* =========================================================
      * Data fetch
+     * Who can see overtime is decided only by $overtimeUserIds in
+     * api/index.php; other users get the "Coming Soon" message back.
      * ========================================================= */
     async fetchData(filters) {
-        if (!this._canViewOvertime()) {
-            this.state.data = null;
-            this.state.error = null;
-            this.state.isLoading = false;
-
-            return {
-                success: false,
-                message: "Coming Soon",
-            };
-        }
-
         if (!filters || typeof filters !== "object") {
             return {
                 success: false,

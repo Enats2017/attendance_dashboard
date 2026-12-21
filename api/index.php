@@ -2916,7 +2916,11 @@ function overtimeDebugLog($message) {
  * Runs for all users. Logic branches by $loggedInUserId.
  */
 function handleOvertimeData($input) {
+    // Users allowed to see overtime data; add more user IDs here
+    $overtimeUserIds = [14,28,33,34,35,36];
+
     $loggedInUserId = intval($_SESSION['userId'] ?? 0);
+    $canViewOvertime = in_array($loggedInUserId, $overtimeUserIds, true);
 
     if ($loggedInUserId <= 0) {
         echo json_encode(['success' => false, 'message' => 'Unauthorized']);
@@ -2947,7 +2951,7 @@ function handleOvertimeData($input) {
 
     $conn = getSQLServer();
 
-    if ($loggedInUserId === 28) {
+    if ($canViewOvertime) {
         $scope = resolveScope($conn, $input);
 
         $userLocations = $scope['locations'];

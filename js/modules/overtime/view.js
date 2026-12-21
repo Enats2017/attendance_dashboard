@@ -35,11 +35,6 @@ class OvertimeView {
 
         this._attachEvents(container);
 
-        if (!this.model.canView()) {
-            container.innerHTML = this._renderComingSoon();
-            return;
-        }
-
         container.innerHTML = this._renderLoading();
 
         const result = await this.model.fetchData(parentFilters);
