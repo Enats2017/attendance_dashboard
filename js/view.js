@@ -8,6 +8,7 @@ class AttendanceView {
             { id: "feature", label: "Dashboard", icon: "ph-house" },
             { id: "units", label: "Units List", icon: "ph-buildings", roles: ["master"] }, 
             { id: "dept_designation_mapping", label: "Dept-Designation Mapping", icon: "ph-map-trifold" },
+            { id: "designation_parent_mapping", label: "Designation Parent Mapping", icon: "ph-tree-structure", roles: ["master"] },
             { id: "custom_location_groups", label: "Custom Location Groups", icon: "ph-map-pin", roles: ["master"] },
             { id: "dept_group_mapping", label: "Dept Group Mapping", icon: "ph-squares-four" },
             { id: "all", label: "Attendance Logs", icon: "ph-list-dashes" },
@@ -146,7 +147,7 @@ class AttendanceView {
 
         this._staffWorkerStats = { ...(state.staffWorkerStats || {}) };
 
-        const emptySummaryTabs = ["special", "data_quality", "designation_order", "sort_order", "designation_families", "dept_designation_mapping", "custom_location_groups", "dept_group_mapping", "units", "overtime"];
+        const emptySummaryTabs = ["special", "data_quality", "designation_order", "sort_order", "designation_families", "dept_designation_mapping", "designation_parent_mapping", "custom_location_groups", "dept_group_mapping", "units", "overtime"];
 
         let summaryCards = "";
 
@@ -192,7 +193,7 @@ class AttendanceView {
                 <div class="main-content">
                     ${this._renderTopbar(state)}
                     <div class="content-body">
-                        ${(state.activeTab !== "feature" && state.activeTab !== "units" && state.activeTab !== "dept_designation_mapping" && state.activeTab !== "custom_location_groups" && state.activeTab !== "dept_group_mapping") ? this._renderFilters(state.filters, filterOpts, state) : ""}
+                        ${(state.activeTab !== "feature" && state.activeTab !== "units" && state.activeTab !== "dept_designation_mapping" && state.activeTab !== "designation_parent_mapping" && state.activeTab !== "custom_location_groups" && state.activeTab !== "dept_group_mapping") ? this._renderFilters(state.filters, filterOpts, state) : ""}
 
                         ${summaryCards}
 
@@ -943,6 +944,9 @@ class AttendanceView {
             case "dept_designation_mapping":
                 content = this._renderDeptDesignationMapping();
                 break;
+            case "designation_parent_mapping":
+                content = this._renderDesignationParentMapping();
+                break;
             case "custom_location_groups":
                 content = {
                     html: `
@@ -1010,6 +1014,10 @@ class AttendanceView {
         }
         if (tabId === "dept_designation_mapping") {
             setTimeout(() => this._initDeptDesignationMappingTab(model), 50);
+            return;
+        }
+        if (tabId === "designation_parent_mapping") {
+            setTimeout(() => this._initDesignationParentMappingTab(model), 50);
             return;
         }
         if (tabId === "custom_location_groups") {

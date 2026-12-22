@@ -139,6 +139,16 @@ switch ($action) {
         handleDeleteDepartmentDesignationMapping($input);
         break;
 
+    case 'get_designation_parent_mapping':
+        if (!checkModulePermission('master_module')) return;
+        handleGetDesignationParentMapping();
+        break;
+
+    case 'save_designation_parent_mapping':
+        if (!checkModulePermission('master_module')) return;
+        handleSaveDesignationParentMapping($input);
+        break;
+
     case 'get_department_groups':
         handleGetDepartmentGroups($input);
         break;
@@ -7989,6 +7999,96 @@ function handleGetDesignationGlobalOrder() {
         ];
     }
     echo json_encode(['success' => true, 'data' => $data]);
+}
+
+function handleGetDesignationParentMapping() {
+    $conn = getSQLServer();
+    $sql = "SELECT DesignationId, DesignationsName, ParentDesignationId FROM Designations WITH (NOLOCK) ORDER BY CASE WHEN SortOrder IS NULL THEN 2 WHEN SortOrder = 0 THEN 1 ELSE 0 END, SortOrder ASC, DesignationsName ASC";
+    $stmt = sqlsrv_query($conn, $sql);
+
+    if (!$stmt) {
+        echo json_encode(['success' => false, 'message' => 'Unable to load designation parent mapping']);
+        return;
+    }
+
+    $data = [];
+    while ($row = sqlsrv_fetch_array($stmt, SQLSRV_FETCH_ASSOC)) {
+        $data[] = [
+            'id' => intval($row['DesignationId']),
+            'name' => $row['DesignationsName'],
+            'parentDesignationId' => $row['ParentDesignationId'] !== null ? intval($row['ParentDesignationId']) : null
+        ];
+    }
+    sqlsrv_free_stmt($stmt);
+
+    echo json_encode(['success' => true, 'data' => $data]);
+}
+
+function handleSaveDesignationParentMapping($input) {
+    $designationId = filter_var($input['designationId'] ?? null, FILTER_VALIDATE_INT);
+    $rawParentId = $input['parentDesignationId'] ?? null;
+    $parentDesignationId = $rawParentId === null || $rawParentId === ''
+        ? null
+        : filter_var($rawParentId, FILTER_VALIDATE_INT);
+
+    if ($designationId === false || $designationId < 1 ||
+        ($parentDesignationId !== null && ($parentDesignationId === false || $parentDesignationId < 1))) {
+        echo json_encode(['success' => false, 'message' => 'Invalid designation selection']);
+        return;
+    }
+
+    $conn = getSQLServer();
+    $stmt = sqlsrv_query($conn, "SELECT DesignationId, ParentDesignationId FROM Designations WITH (NOLOCK)");
+    if (!$stmt) {
+        echo json_encode(['success' => false, 'message' => 'Unable to validate designation hierarchy']);
+        return;
+    }
+
+    $parentByDesignation = [];
+    while ($row = sqlsrv_fetch_array($stmt, SQLSRV_FETCH_ASSOC)) {
+        $id = intval($row['DesignationId']);
+        $parentByDesignation[$id] = $row['ParentDesignationId'] !== null
+            ? intval($row['ParentDesignationId'])
+            : null;
+    }
+    sqlsrv_free_stmt($stmt);
+
+    if (!array_key_exists($designationId, $parentByDesignation)) {
+        echo json_encode(['success' => false, 'message' => 'Designation not found']);
+        return;
+    }
+    if ($parentDesignationId !== null && !array_key_exists($parentDesignationId, $parentByDesignation)) {
+        echo json_encode(['success' => false, 'message' => 'Parent designation not found']);
+        return;
+    }
+    if ($parentDesignationId === $designationId) {
+        echo json_encode(['success' => false, 'message' => 'A designation cannot be its own parent']);
+        return;
+    }
+
+    $visited = [];
+    $currentId = $parentDesignationId;
+    while ($currentId !== null) {
+        if ($currentId === $designationId || isset($visited[$currentId])) {
+            echo json_encode(['success' => false, 'message' => 'This parent would create a designation hierarchy cycle']);
+            return;
+        }
+        $visited[$currentId] = true;
+        $currentId = $parentByDesignation[$currentId] ?? null;
+    }
+
+    $update = sqlsrv_query(
+        $conn,
+        "UPDATE Designations SET ParentDesignationId = ? WHERE DesignationId = ?",
+        [$parentDesignationId, $designationId]
+    );
+    if (!$update) {
+        echo json_encode(['success' => false, 'message' => 'Unable to save designation parent']);
+        return;
+    }
+    sqlsrv_free_stmt($update);
+
+    echo json_encode(['success' => true, 'message' => 'Parent designation saved successfully']);
 }
 
 function handleSaveDesignationGlobalOrder($input) {
