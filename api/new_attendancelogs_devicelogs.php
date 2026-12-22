@@ -21,7 +21,7 @@ date_default_timezone_set('Asia/Kolkata');
 
 /* ---------------- SET MONTH AND YEAR TO PROCESS ---------------- */
 $processYear  = 2026;
-$processMonth = 12;
+$processMonth = 11;
 /* ---------------------------------------------------------------- */
 
 const NIGHT_IN_FROM  = '17:00:00';   // second shift IN: same day between these times
@@ -30,6 +30,8 @@ const NIGHT_OUT_FROM = '05:00:00';   // second shift OUT: next day between these
 const NIGHT_OUT_TO   = '11:00:00';
 
 const MIN_DAY_SHIFT_MINUTES = 15; 
+
+const MANUAL_DEVICE_ID = 5;
 
 $sqlConfig = [
     "server" => "10.2.30.13",
@@ -282,6 +284,170 @@ function flushTracking($conn, $trackTable, &$ids, &$stats) {
     $ids = [];
 }
 
+
+// All punches of one user between $from and $to (recorded or not)
+function loadUserPunches($conn, $deviceTable, $userId, $from, $to) {
+    $list = [];
+
+    $stmt = q($conn,
+        "SELECT D.DeviceLogId, D.LogDate, UPPER(LTRIM(RTRIM(D.AttDirection))) AS Dir
+         FROM dbo.$deviceTable D
+         WHERE LTRIM(RTRIM(D.UserId)) = ? AND D.LogDate >= ? AND D.LogDate <= ?",
+        [$userId, $from, $to]
+    );
+
+    while ($r = sqlsrv_fetch_array($stmt, SQLSRV_FETCH_ASSOC)) {
+        $list[] = ['id' => $r['DeviceLogId'], 's' => toDateTimeString($r['LogDate']), 'dir' => $r['Dir']];
+    }
+
+    return $list;
+}
+
+// Removes the given DeviceLogIds from OverTimeAttendanceCheck
+function removeFromTracking($conn, $trackTable, $ids) {
+    $removed = 0;
+
+    foreach (array_chunk($ids, 500) as $chunk) {
+        $marks = implode(", ", array_fill(0, count($chunk), "?"));
+        $stmt = q($conn, "DELETE FROM dbo.$trackTable WHERE DeviceLogId IN ($marks)", $chunk);
+        $removed += max(0, (int) sqlsrv_rows_affected($stmt));
+    }
+
+    return $removed;
+}
+
+function isNightOutTime($punchStr) {
+    $t = substr($punchStr, 11);
+    return $t >= NIGHT_OUT_FROM && $t <= NIGHT_OUT_TO;
+}
+
+// Makes one user's days "not recorded" again, so the normal logic decides them again
+function resetUserDays($conn, $mStart, $userId, $fromDate, $toDate, &$stats) {
+    $suffix    = monthSuffix($mStart);
+    $destTable = "NewAttendanceLogs_" . $suffix;
+
+    $dayIds = [];
+
+    foreach (loadUserPunches($conn, "DeviceLogs_" . $suffix, $userId, $fromDate . ' 00:00:00', $toDate . ' 23:59:59') as $p) {
+        $dayIds[] = $p['id'];
+    }
+
+    // 1. delete NewAttendanceLogs rows of these days (a copy is kept in the log file)
+    foreach (array_chunk($dayIds, 500) as $chunk) {
+        $marks = implode(", ", array_fill(0, count($chunk), "?"));
+
+        $stmt = q($conn, "SELECT * FROM dbo.$destTable WHERE InDeviceLogId IN ($marks)", $chunk);
+
+        while ($r = sqlsrv_fetch_array($stmt, SQLSRV_FETCH_ASSOC)) {
+            writeDebugLog("RECALC: REMOVED FROM " . $destTable . " | UserId: " . $userId . " | " . json_encode($r));
+            $stats['recalcRowsRemoved']++;
+        }
+
+        q($conn, "DELETE FROM dbo.$destTable WHERE InDeviceLogId IN ($marks)", $chunk);
+    }
+
+    // 2. remove all punches of these days from OverTimeAttendanceCheck
+    $removed = removeFromTracking($conn, "OverTimeAttendanceCheck_" . $suffix, $dayIds);
+
+    // 3. remove next morning's OUT too (possible night OUT, can be in next month's tables)
+    $nextDate   = date('Y-m-d', strtotime($toDate . ' +1 day'));
+    $nextSuffix = monthSuffix($nextDate);
+
+    if (tableExists($conn, "DeviceLogs_" . $nextSuffix) && isNewTrackTable($conn, "OverTimeAttendanceCheck_" . $nextSuffix)) {
+        $outIds = [];
+
+        foreach (loadUserPunches($conn, "DeviceLogs_" . $nextSuffix, $userId, $nextDate . ' ' . NIGHT_OUT_FROM, $nextDate . ' ' . NIGHT_OUT_TO) as $p) {
+            if ($p['dir'] === 'OUT') {
+                $outIds[] = $p['id'];
+            }
+        }
+
+        $removed += removeFromTracking($conn, "OverTimeAttendanceCheck_" . $nextSuffix, $outIds);
+    }
+
+    $stats['recalcPunchesReopened'] += $removed;
+
+    writeDebugLog("RECALC: REOPENED | UserId: " . $userId . " | Days: " . $fromDate . " to " . $toDate . " | Removed from OverTimeAttendanceCheck: " . $removed);
+}
+
+// Finds manual punches (DeviceId 5) not recorded yet and reopens the affected days
+function reopenManualPunchDays($conn, $mStart, $now, &$stats) {
+    $deviceTable = "DeviceLogs_" . monthSuffix($mStart);
+    $filter      = buildNotRecordedFilter($conn, $mStart);
+    $manual      = [];
+
+    $stmt = q($conn,
+        "SELECT D.DeviceLogId, LTRIM(RTRIM(D.UserId)) AS UserId, D.LogDate, UPPER(LTRIM(RTRIM(D.AttDirection))) AS Dir
+         FROM dbo.$deviceTable D
+         WHERE D.DeviceId = ? AND " . $filter[0] . "
+         ORDER BY D.LogDate ASC, D.DeviceLogId ASC",
+        array_merge([MANUAL_DEVICE_ID], $filter[1])
+    );
+
+    while ($r = sqlsrv_fetch_array($stmt, SQLSRV_FETCH_ASSOC)) {
+        $manual[] = ['id' => $r['DeviceLogId'], 'user' => (string) $r['UserId'], 's' => toDateTimeString($r['LogDate']), 'dir' => $r['Dir']];
+    }
+
+    foreach ($manual as $p) {
+        $workDate = substr($p['s'], 0, 10);
+        $nextDate = date('Y-m-d', strtotime($workDate . ' +1 day'));
+
+        // day not closed yet: a later run handles it
+        if ($now > $nextDate . ' ' . NIGHT_OUT_TO) {
+            $fromDate = $workDate;
+
+            // a morning OUT can be the forgotten night OUT of the previous day
+            if ($p['dir'] === 'OUT' && isNightOutTime($p['s']) && $workDate > $mStart) {
+                $fromDate = date('Y-m-d', strtotime($workDate . ' -1 day'));
+            }
+
+            writeDebugLog("RECALC: MANUAL PUNCH | DeviceLogId: " . $p['id'] . " | UserId: " . $p['user'] . " | " . $p['dir'] . "@" . $p['s']);
+            resetUserDays($conn, $mStart, $p['user'], $fromDate, $workDate, $stats);
+            $stats['manualPunchesFound']++;
+        }
+    }
+
+    // Manual night OUT on the 1st of NEXT month belongs to the last day of THIS month
+    $nextMStart  = date('Y-m-01', strtotime($mStart . ' +1 month'));
+    $lastDate    = date('Y-m-d', strtotime($nextMStart . ' -1 day'));
+    $nextDevice  = "DeviceLogs_" . monthSuffix($nextMStart);
+    $destTable   = "NewAttendanceLogs_" . monthSuffix($mStart);
+
+    if ($now > $nextMStart . ' ' . NIGHT_OUT_TO && tableExists($conn, $nextDevice)) {
+        $users = [];
+
+        $stmt = q($conn,
+            "SELECT DISTINCT LTRIM(RTRIM(D.UserId)) AS UserId
+             FROM dbo.$nextDevice D
+             WHERE D.DeviceId = ? AND UPPER(LTRIM(RTRIM(D.AttDirection))) = 'OUT' AND D.LogDate >= ? AND D.LogDate <= ?",
+            [MANUAL_DEVICE_ID, $nextMStart . ' ' . NIGHT_OUT_FROM, $nextMStart . ' ' . NIGHT_OUT_TO]
+        );
+
+        while ($r = sqlsrv_fetch_array($stmt, SQLSRV_FETCH_ASSOC)) {
+            $users[] = (string) $r['UserId'];
+        }
+
+        foreach ($users as $userId) {
+            // only when the last day has no overtime row yet
+            $row = sqlsrv_fetch_array(
+                q($conn,
+                    "SELECT COUNT(*) AS Cnt FROM dbo.$destTable N
+                     INNER JOIN dbo.$deviceTable D ON D.DeviceLogId = N.InDeviceLogId
+                     WHERE LTRIM(RTRIM(D.UserId)) = ? AND D.LogDate >= ? AND D.LogDate < ?",
+                    [$userId, $lastDate . ' 00:00:00', $nextMStart . ' 00:00:00']
+                ),
+                SQLSRV_FETCH_ASSOC
+            );
+
+            if ((int) $row['Cnt'] === 0) {
+                writeDebugLog("RECALC: MANUAL NIGHT OUT ON " . $nextMStart . " | UserId: " . $userId);
+                resetUserDays($conn, $mStart, $userId, $lastDate, $lastDate, $stats);
+                $stats['manualPunchesFound']++;
+            }
+        }
+    }
+}
+
 /* =====================================================================
    CONNECT
    ===================================================================== */
@@ -324,7 +490,10 @@ $stats = [
     'nightOutNotFound'     => 0,
     'noEmployeeMapping'    => 0,
     'savedInOverTimeCheck' => 0,
-    'pendingPunches'       => 0
+    'pendingPunches'        => 0,
+    'manualPunchesFound'    => 0,
+    'recalcRowsRemoved'     => 0,
+    'recalcPunchesReopened' => 0
 ];
 
 $lastProcessed = [];
@@ -349,6 +518,14 @@ foreach ($months as $mStart) {
     } else if (!isNewTrackTable($conn, $trackTable)) {
         writeDebugLog($trackTable . " is missing or still has the OLD columns (needs DeviceLogId). Skipping month " . $suffix);
     } else {
+        // all-or-nothing: if the script stops midway, SQL Server rolls everything back
+        if (!sqlsrv_begin_transaction($conn)) {
+            die(json_encode(sqlsrv_errors()));
+        }
+
+        // manual punches (DeviceId 5) added later: reopen those days so they are decided again below
+        reopenManualPunchDays($conn, $mStart, $now, $stats);
+
         $filter = buildNotRecordedFilter($conn, $mStart);
 
         // first DeviceLogId not yet in NewAttendanceLogs / OverTimeAttendanceCheck
@@ -543,6 +720,13 @@ foreach ($months as $mStart) {
             }
 
             flushTracking($conn, $trackTable, $trackIds, $stats);
+        }
+
+        $stmt = null;   
+
+        if (!sqlsrv_commit($conn)) {
+            writeDebugLog("COMMIT FAILED: " . json_encode(sqlsrv_errors()));
+            die(json_encode(sqlsrv_errors()));
         }
     }
 }

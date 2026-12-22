@@ -163,16 +163,19 @@ class OvertimeModel {
     _normalizeOvertimePayload(raw) {
         const summary = raw.summary || {};
 
+        const shift26Records = Array.isArray(raw.shift26Records) ? raw.shift26Records : [];
         const otRecords = Array.isArray(raw.otRecords) ? raw.otRecords : [];
         const mightBeOT = Array.isArray(raw.mightBeOT) ? raw.mightBeOT : [];
 
         return {
             summary: {
+                shift26Count: Number(summary.shift26Count || 0),
                 otRecordsCount: Number(summary.otRecordsCount || 0),
                 mightBeOTCount: Number(summary.mightBeOTCount || 0),
                 employeeCount: Number(summary.employeeCount || 0),
             },
 
+            shift26Records: shift26Records,
             otRecords: otRecords,
             mightBeOT: mightBeOT,
 
@@ -195,10 +198,19 @@ class OvertimeModel {
         }
 
         return {
+            shift26Count: 0,
             otRecordsCount: 0,
             mightBeOTCount: 0,
             employeeCount: 0,
         };
+    }
+
+    getShift26Records() {
+        if (this.state.data && this.state.data.shift26Records) {
+            return this.state.data.shift26Records;
+        }
+
+        return [];
     }
 
     getOTRecords() {

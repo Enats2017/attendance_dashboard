@@ -87,9 +87,14 @@
     border-radius: 50%;
 }
 
-.ot-dept-chart:has([data-ot-legend="blue"]:hover) .ot-chart-segment.ot-chart-amber,
-.ot-dept-chart:has([data-ot-legend="amber"]:hover) .ot-chart-segment.ot-chart-blue {
+.ot-dept-chart:has([data-ot-legend="blue"]:hover) .ot-chart-segment:not(.ot-chart-blue),
+.ot-dept-chart:has([data-ot-legend="amber"]:hover) .ot-chart-segment:not(.ot-chart-amber),
+.ot-dept-chart:has([data-ot-legend="purple"]:hover) .ot-chart-segment:not(.ot-chart-purple) {
     opacity: 0.35;
+}
+
+.ot-chart-purple {
+    background: #7c3aed;
 }
 
 .ot-chart-blue {

@@ -3126,7 +3126,9 @@ function handleOvertimeData($input) {
             $newAttTableName = "NewAttendanceLogs_" . $m . "_" . $y;
 
             if (isset($allTableNames[$attTableName]) && isset($allTableNames[$newAttTableName])) {
-                $query = "SELECT e.EmployeeCode, c.ZoneId AS ZoneId, e.EmployeeName AS name, e.DOB, e.DOJ, e.DOR, e.Gender, e.CompanyId, e.DepartmentId, e.Designation AS EmpDesignationId, e.Location AS LocationId, e.ShiftGroupId, al.ShiftId, CAST(al.AttendanceDate AS DATE) AS attendanceDate, al.InTime AS AttendanceLogInTime, al.OutTime AS AttendanceLogOutTime, nal.InTime AS NewAttendanceLogInTime, nal.OutTime AS NewAttendanceLogOutTime FROM [$attTableName] al INNER JOIN [$newAttTableName] nal ON al.EmployeeId = nal.EmployeeId AND CAST(al.AttendanceDate AS DATE) = CAST(nal.InPunchDate AS DATE) INNER JOIN Employees e WITH (NOLOCK) ON al.EmployeeId = e.EmployeeId LEFT JOIN Companies c WITH (NOLOCK) ON e.CompanyId = c.CompanyId WHERE CAST(al.AttendanceDate AS DATE) >= ? AND CAST(al.AttendanceDate AS DATE) <= ? AND e.Location IN ($locationList) AND e.CompanyId IN ($companyList) AND e.DepartmentId IN ($departmentList)";
+                // $query = "SELECT e.EmployeeCode, c.ZoneId AS ZoneId, e.EmployeeName AS name, e.DOB, e.DOJ, e.DOR, e.Gender, e.CompanyId, e.DepartmentId, e.Designation AS EmpDesignationId, e.Location AS LocationId, e.ShiftGroupId, al.ShiftId, CAST(al.AttendanceDate AS DATE) AS attendanceDate, al.InTime AS AttendanceLogInTime, al.OutTime AS AttendanceLogOutTime, nal.InTime AS NewAttendanceLogInTime, nal.OutTime AS NewAttendanceLogOutTime FROM [$attTableName] al INNER JOIN [$newAttTableName] nal ON al.EmployeeId = nal.EmployeeId AND CAST(al.AttendanceDate AS DATE) = CAST(nal.InPunchDate AS DATE) INNER JOIN Employees e WITH (NOLOCK) ON al.EmployeeId = e.EmployeeId LEFT JOIN Companies c WITH (NOLOCK) ON e.CompanyId = c.CompanyId WHERE CAST(al.AttendanceDate AS DATE) >= ? AND CAST(al.AttendanceDate AS DATE) <= ? AND e.Location IN ($locationList) AND e.CompanyId IN ($companyList) AND e.DepartmentId IN ($departmentList)";
+
+                $query = "SELECT e.EmployeeCode,c.ZoneId AS ZoneId,e.EmployeeName AS name,e.DOB,e.DOJ,e.DOR,e.Gender,e.CompanyId,e.DepartmentId,e.Designation AS EmpDesignationId,e.Location AS LocationId,e.ShiftGroupId,al.ShiftId,CAST(al.AttendanceDate AS DATE) AS attendanceDate,al.InTime AS AttendanceLogInTime,al.OutTime AS AttendanceLogOutTime,nal.InTime AS NewAttendanceLogInTime,nal.OutTime AS NewAttendanceLogOutTime FROM [$attTableName] al LEFT JOIN [$newAttTableName] nal ON al.EmployeeId = nal.EmployeeId AND CAST(al.AttendanceDate AS DATE) = CAST(nal.InPunchDate AS DATE) INNER JOIN Employees e WITH (NOLOCK) ON al.EmployeeId = e.EmployeeId LEFT JOIN Companies c WITH (NOLOCK) ON e.CompanyId = c.CompanyId WHERE CAST(al.AttendanceDate AS DATE) >= ? AND CAST(al.AttendanceDate AS DATE) <= ? AND e.Location IN ($locationList) AND e.CompanyId IN ($companyList) AND e.DepartmentId IN ($departmentList) AND (nal.EmployeeId IS NOT NULL OR al.ShiftId IN (50, 51))";
 
                 $params = [$dayFrom, $dayTo];
 
@@ -3155,6 +3157,7 @@ function handleOvertimeData($input) {
 
         overtimeDebugLog("Total Attendance Rows Collected: " . count($attendanceRows));
 
+        $shift26Records = [];
         $otRecords = [];
         $mightBeOT = [];
 
@@ -3359,7 +3362,10 @@ function handleOvertimeData($input) {
                     'type' => 'Overtime (Date Match)'
                 ];
 
-                if ($hasNewInTime && $hasNewOutTime) {
+                if (in_array((int)($row['ShiftId'] ?? 0), [50, 51], true)) {
+                    $record['type'] = '26 Hr Shift';
+                    $shift26Records[] = $record;
+                } elseif ($hasNewInTime && $hasNewOutTime) {
                     $otRecords[] = $record;
                 } else {
                     $mightBeOT[] = $record;
@@ -3378,6 +3384,10 @@ function handleOvertimeData($input) {
 
         $seenEmpCodes = [];
 
+        foreach ($shift26Records as $r) {
+            $seenEmpCodes[$r['employeeCode']] = true;
+        }
+
         foreach ($otRecords as $r) {
             $seenEmpCodes[$r['employeeCode']] = true;
         }
@@ -3390,11 +3400,13 @@ function handleOvertimeData($input) {
             'success' => true,
             'overtime' => [
                 'summary' => [
+                    'shift26Count' => count($shift26Records),
                     'otRecordsCount' => count($otRecords),
                     'mightBeOTCount' => count($mightBeOT),
                     'employeeCount' => count($seenEmpCodes),
                 ],
 
+                'shift26Records' => $shift26Records,
                 'otRecords' => $otRecords,
                 'mightBeOT' => $mightBeOT,
 

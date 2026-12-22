@@ -56,6 +56,7 @@ class OvertimeView {
         this._expandedSummaryDepartments.clear();
         this.currentData = this.model.getData();
         this._departments = this._groupDepartmentRecords([
+            { key: "shift26", records: this.model.getShift26Records() },
             { key: "otRecords", records: this.model.getOTRecords() },
             { key: "mightBeOT", records: this.model.getMightBeOTRecords() },
         ]);
@@ -142,13 +143,13 @@ class OvertimeView {
             // 5. Download main department summary
             if (target.closest("#downloadExcelBtn")) {
                 const rows = this._departments.flatMap(({ name, counts, designations }) => [
-                    ["Department", name, "", counts.otRecords || 0, counts.mightBeOT || 0],
+                    ["Department", name, "", counts.shift26 || 0, counts.otRecords || 0, counts.mightBeOT || 0],
                     ...designations.map(([designation, child]) =>
-                        ["Designation", name, designation, child.otRecords || 0, child.mightBeOT || 0]
+                        ["Designation", name, designation, child.shift26 || 0, child.otRecords || 0, child.mightBeOT || 0]
                     ),
                 ]);
                 this._downloadCsvRows(
-                    ["Row Type", "Department", "Designation", "Overtime Records", "Might be Overtime Records"],
+                    ["Row Type", "Department", "Designation", "26 Hr Records", "Overtime Records", "Might be Overtime Records"],
                     rows,
                     "Overtime_Department_Summary"
                 );
@@ -224,8 +225,13 @@ class OvertimeView {
      * Drilldown data
      * ========================================================= */
     _getDrillSource(cardKey) {
+        const s26 = this.model.getShift26Records();
         const ot = this.model.getOTRecords();
         const mb = this.model.getMightBeOTRecords();
+
+        if (cardKey === "shift26") {
+            return s26;
+        }
 
         if (cardKey === "otRecords") {
             return ot;
@@ -235,7 +241,7 @@ class OvertimeView {
             return mb;
         }
 
-        return [...ot, ...mb];
+        return [...s26, ...ot, ...mb];
     }
 
     _getDrillRecords(drill = this._drill) {
@@ -267,7 +273,9 @@ class OvertimeView {
 
         let base = "All";
 
-        if (drill.cardKey === "otRecords") {
+        if (drill.cardKey === "shift26") {
+            base = "26 Hr Shift";
+        } else if (drill.cardKey === "otRecords") {
             base = "OT Records";
         } else if (drill.cardKey === "mightBeOT") {
             base = "Might Be OT";
@@ -465,16 +473,18 @@ class OvertimeView {
         }
 
         const summary = data.summary || {
+            shift26Count: 0,
             otRecordsCount: 0,
             mightBeOTCount: 0,
             employeeCount: 0,
         };
 
+        const shift26Records = Array.isArray(data.shift26Records) ? data.shift26Records : [];
         const otRecords = Array.isArray(data.otRecords) ? data.otRecords : [];
         const mightBeOT = Array.isArray(data.mightBeOT) ? data.mightBeOT : [];
 
         return `
-            ${this._renderSummaryCards(summary, otRecords, mightBeOT)}
+            ${this._renderSummaryCards(summary, shift26Records, otRecords, mightBeOT)}
 
             <!-- Drilldown opens here when a card or chip is clicked -->
             <div id="overtime-drilldown-container" class="ot-drilldown ${this._drill ? "ot-drilldown--open" : ""}">
@@ -542,12 +552,13 @@ class OvertimeView {
 
     _renderDepartmentChart() {
         const series = [
+            { key: "shift26", label: "26 Hr Shift", color: "purple" },
             { key: "otRecords", label: "OT Records", color: "blue" },
             { key: "mightBeOT", label: "Might Be OT", color: "amber" },
         ];
         const departments = this._departments;
         const max = departments.reduce((largest, { counts }) =>
-            Math.max(largest, (counts.otRecords || 0) + (counts.mightBeOT || 0)), 0);
+            Math.max(largest, (counts.shift26 || 0) + (counts.otRecords || 0) + (counts.mightBeOT || 0)), 0);
         const rawStep = Math.max(1, max / 5);
         const magnitude = 10 ** Math.floor(Math.log10(rawStep));
         const step = [1, 2, 5, 10].map((n) => n * magnitude).find((n) => n >= rawStep);
@@ -558,6 +569,7 @@ class OvertimeView {
         const renderBar = (name, counts, designation = false) => {
             const label = this._escapeHtml(name);
             const tooltipId = `ot-chart-tooltip-${tooltipIndex++}`;
+            const s26 = counts.shift26 || 0;
             const ot = counts.otRecords || 0;
             const mightBeOT = counts.mightBeOT || 0;
             return `
@@ -571,9 +583,10 @@ class OvertimeView {
                     `).join("")}
                     <div class="ot-chart-tooltip" id="${tooltipId}" role="tooltip">
                         <strong>${label}</strong>
+                        <span><span><i class="ot-chart-purple" aria-hidden="true"></i> 26 Hr Shift Records:</span> <b>${s26}</b></span>
                         <span><span><i class="ot-chart-blue" aria-hidden="true"></i> OT Records:</span> <b>${ot}</b></span>
                         <span><span><i class="ot-chart-amber" aria-hidden="true"></i> Might be OT Records:</span> <b>${mightBeOT}</b></span>
-                        <span class="ot-chart-tooltip-total"><span>Total:</span> <b>${ot + mightBeOT}</b></span>
+                        <span class="ot-chart-tooltip-total"><span>Total:</span> <b>${s26 + ot + mightBeOT}</b></span>
                     </div>
                 </div>
             `;
@@ -653,13 +666,23 @@ class OvertimeView {
         }
     }
 
-    _renderSummaryCards(summary, otRecords, mightBeOT) {
+    _renderSummaryCards(summary, shift26Records, otRecords, mightBeOT) {
         const categoryOrder = this.model.getCategoryOrder();
 
+        const s26CatCounts = this.model.countByCategory(shift26Records);
         const otCatCounts = this.model.countByCategory(otRecords);
         const mbCatCounts = this.model.countByCategory(mightBeOT);
 
         const cards = [
+            {
+                key: "shift26",
+                label: "26 Hr Shift",
+                val: Number(summary.shift26Count || 0),
+                icon: "ph-clock-clockwise",
+                cls: "accent",
+                catCounts: s26CatCounts,
+                hint: true,
+            },
             {
                 key: "otRecords",
                 label: "OT Records",
@@ -843,6 +866,7 @@ class OvertimeView {
         const startIndex = (this.currentPage - 1) * this.pageSize;
         const endIndex = Math.min(startIndex + this.pageSize, totalDepartments);
         const countCells = (counts) => `
+            <td class="ot-summary-count">${counts.shift26 || 0}</td>
             <td class="ot-summary-count">${counts.otRecords || 0}</td>
             <td class="ot-summary-count">${counts.mightBeOT || 0}</td>
         `;
@@ -892,6 +916,7 @@ class OvertimeView {
                         <thead>
                             <tr>
                                 <th scope="col">Departments</th>
+                                <th scope="col" class="ot-summary-count">26 Hr Records</th>
                                 <th scope="col" class="ot-summary-count">Overtime Records</th>
                                 <th scope="col" class="ot-summary-count">Might be Overtime Records</th>
                             </tr>
@@ -900,7 +925,7 @@ class OvertimeView {
                         ${groups || `
                             <tbody>
                                 <tr>
-                                    <td colspan="3" class="ot-empty-cell">No records found.</td>
+                                    <td colspan="4" class="ot-empty-cell">No records found.</td>
                                 </tr>
                             </tbody>
                         `}
