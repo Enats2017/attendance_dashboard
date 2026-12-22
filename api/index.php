@@ -2911,16 +2911,80 @@ function overtimeDebugLog($message) {
     $buffer[] = '[' . date('Y-m-d H:i:s') . '] ' . $message . PHP_EOL;
 }
 
+function canViewOvertimeData($userId) {
+    return in_array((int)$userId, [14, 28, 33, 34, 35, 36], true);
+}
+
+function fetchOvertimeAttendanceRows($conn, $dayFrom, $dayTo, $locationList, $companyList, $departmentList, &$queryFailed = false) {
+    $queryFailed = false;
+    $allTableNames = [];
+    $stmtAllTables = sqlsrv_query($conn, "SELECT name FROM sys.tables WHERE name LIKE 'AttendanceLogs_%' OR name LIKE 'NewAttendanceLogs_%'");
+
+    if ($stmtAllTables) {
+        while ($row = sqlsrv_fetch_array($stmtAllTables, SQLSRV_FETCH_ASSOC)) {
+            $allTableNames[$row['name']] = true;
+        }
+        sqlsrv_free_stmt($stmtAllTables);
+    } else {
+        $queryFailed = true;
+        overtimeDebugLog("FAILED TO LOAD ATTENDANCE TABLE NAMES: " . print_r(sqlsrv_errors(), true));
+        return [];
+    }
+
+    $attendanceRows = [];
+    $rangeStart = new DateTime($dayFrom);
+    $rangeEnd = new DateTime($dayTo);
+    $rangeEnd->modify('+1 day');
+
+    $monthCursor = clone $rangeStart;
+    $monthCursor->modify('first day of this month');
+
+    while ($monthCursor < $rangeEnd) {
+        $month = $monthCursor->format('n');
+        $year = $monthCursor->format('Y');
+        $attTableName = "AttendanceLogs_" . $month . "_" . $year;
+        $newAttTableName = "NewAttendanceLogs_" . $month . "_" . $year;
+
+        if (isset($allTableNames[$attTableName]) && isset($allTableNames[$newAttTableName])) {
+            $query = "SELECT al.EmployeeId, e.EmployeeCode, c.ZoneId AS ZoneId, e.EmployeeName AS name, e.DOB, e.DOJ, e.DOR, e.Gender, e.CompanyId, e.DepartmentId, e.Designation AS EmpDesignationId, e.Location AS LocationId, e.ShiftGroupId, al.ShiftId, CAST(al.AttendanceDate AS DATE) AS attendanceDate, al.InTime AS AttendanceLogInTime, al.OutTime AS AttendanceLogOutTime, nal.InTime AS NewAttendanceLogInTime, nal.OutTime AS NewAttendanceLogOutTime FROM [$attTableName] al LEFT JOIN [$newAttTableName] nal ON al.EmployeeId = nal.EmployeeId AND CAST(al.AttendanceDate AS DATE) = CAST(nal.InPunchDate AS DATE) INNER JOIN Employees e WITH (NOLOCK) ON al.EmployeeId = e.EmployeeId LEFT JOIN Companies c WITH (NOLOCK) ON e.CompanyId = c.CompanyId WHERE CAST(al.AttendanceDate AS DATE) >= ? AND CAST(al.AttendanceDate AS DATE) <= ? AND e.Location IN ($locationList) AND e.CompanyId IN ($companyList) AND e.DepartmentId IN ($departmentList) AND (nal.EmployeeId IS NOT NULL OR al.ShiftId IN (50, 51))";
+            $params = [$dayFrom, $dayTo];
+
+            overtimeDebugLog("Processing Table: $attTableName | $newAttTableName");
+            $stmt = sqlsrv_query($conn, $query, $params);
+
+            if ($stmt === false) {
+                $queryFailed = true;
+                overtimeDebugLog("SQL QUERY FAILED");
+                overtimeDebugLog("SQL Errors: " . print_r(sqlsrv_errors(), true));
+                overtimeDebugLog("SQL Query: " . $query);
+                overtimeDebugLog("SQL Params: " . print_r($params, true));
+            } else {
+                $monthRows = fetchSqlsrvRows($stmt);
+                overtimeDebugLog("SQL Rows Found for $month/$year: " . count($monthRows));
+
+                foreach ($monthRows as $monthRow) {
+                    $attendanceRows[] = $monthRow;
+                }
+            }
+        }
+
+        $monthCursor->modify('+1 month');
+    }
+
+    return $attendanceRows;
+}
+
+function isConfirmedOvertimeDateMatch($row) {
+    return !empty($row['NewAttendanceLogInTime']) && !empty($row['NewAttendanceLogOutTime']);
+}
+
 /**
  * Handle Overtime Data Fetch
  * Runs for all users. Logic branches by $loggedInUserId.
  */
 function handleOvertimeData($input) {
-    // Users allowed to see overtime data; add more user IDs here
-    $overtimeUserIds = [14,28,33,34,35,36];
-
     $loggedInUserId = intval($_SESSION['userId'] ?? 0);
-    $canViewOvertime = in_array($loggedInUserId, $overtimeUserIds, true);
+    $canViewOvertime = canViewOvertimeData($loggedInUserId);
 
     if ($loggedInUserId <= 0) {
         echo json_encode(['success' => false, 'message' => 'Unauthorized']);
@@ -3098,62 +3162,14 @@ function handleOvertimeData($input) {
             overtimeDebugLog("FAILED TO LOAD ZONES: " . print_r(sqlsrv_errors(), true));
         }
 
-        $allTableNames = [];
-
-        $stmtAllTables = sqlsrv_query($conn, "SELECT name FROM sys.tables WHERE name LIKE 'AttendanceLogs_%' OR name LIKE 'NewAttendanceLogs_%'");
-
-        if ($stmtAllTables) {
-            while ($rowT = sqlsrv_fetch_array($stmtAllTables, SQLSRV_FETCH_ASSOC)) {
-                $allTableNames[$rowT['name']] = true;
-            }
-            sqlsrv_free_stmt($stmtAllTables);
-        }
-
-        $attendanceRows = [];
-
-        $rangeStart = new DateTime($dayFrom);
-        $rangeEnd = new DateTime($dayTo);
-        $rangeEnd->modify('+1 day');
-
-        $monthCursor = clone $rangeStart;
-        $monthCursor->modify('first day of this month');
-
-        while ($monthCursor < $rangeEnd) {
-            $m = $monthCursor->format('n');
-            $y = $monthCursor->format('Y');
-
-            $attTableName = "AttendanceLogs_" . $m . "_" . $y;
-            $newAttTableName = "NewAttendanceLogs_" . $m . "_" . $y;
-
-            if (isset($allTableNames[$attTableName]) && isset($allTableNames[$newAttTableName])) {
-                // $query = "SELECT e.EmployeeCode, c.ZoneId AS ZoneId, e.EmployeeName AS name, e.DOB, e.DOJ, e.DOR, e.Gender, e.CompanyId, e.DepartmentId, e.Designation AS EmpDesignationId, e.Location AS LocationId, e.ShiftGroupId, al.ShiftId, CAST(al.AttendanceDate AS DATE) AS attendanceDate, al.InTime AS AttendanceLogInTime, al.OutTime AS AttendanceLogOutTime, nal.InTime AS NewAttendanceLogInTime, nal.OutTime AS NewAttendanceLogOutTime FROM [$attTableName] al INNER JOIN [$newAttTableName] nal ON al.EmployeeId = nal.EmployeeId AND CAST(al.AttendanceDate AS DATE) = CAST(nal.InPunchDate AS DATE) INNER JOIN Employees e WITH (NOLOCK) ON al.EmployeeId = e.EmployeeId LEFT JOIN Companies c WITH (NOLOCK) ON e.CompanyId = c.CompanyId WHERE CAST(al.AttendanceDate AS DATE) >= ? AND CAST(al.AttendanceDate AS DATE) <= ? AND e.Location IN ($locationList) AND e.CompanyId IN ($companyList) AND e.DepartmentId IN ($departmentList)";
-
-                $query = "SELECT e.EmployeeCode,c.ZoneId AS ZoneId,e.EmployeeName AS name,e.DOB,e.DOJ,e.DOR,e.Gender,e.CompanyId,e.DepartmentId,e.Designation AS EmpDesignationId,e.Location AS LocationId,e.ShiftGroupId,al.ShiftId,CAST(al.AttendanceDate AS DATE) AS attendanceDate,al.InTime AS AttendanceLogInTime,al.OutTime AS AttendanceLogOutTime,nal.InTime AS NewAttendanceLogInTime,nal.OutTime AS NewAttendanceLogOutTime FROM [$attTableName] al LEFT JOIN [$newAttTableName] nal ON al.EmployeeId = nal.EmployeeId AND CAST(al.AttendanceDate AS DATE) = CAST(nal.InPunchDate AS DATE) INNER JOIN Employees e WITH (NOLOCK) ON al.EmployeeId = e.EmployeeId LEFT JOIN Companies c WITH (NOLOCK) ON e.CompanyId = c.CompanyId WHERE CAST(al.AttendanceDate AS DATE) >= ? AND CAST(al.AttendanceDate AS DATE) <= ? AND e.Location IN ($locationList) AND e.CompanyId IN ($companyList) AND e.DepartmentId IN ($departmentList) AND (nal.EmployeeId IS NOT NULL OR al.ShiftId IN (50, 51))";
-
-                $params = [$dayFrom, $dayTo];
-
-                overtimeDebugLog("Processing Table: $attTableName | $newAttTableName");
-
-                $stmt = sqlsrv_query($conn, $query, $params);
-
-                if ($stmt === false) {
-                    overtimeDebugLog("SQL QUERY FAILED");
-                    overtimeDebugLog("SQL Errors: " . print_r(sqlsrv_errors(), true));
-                    overtimeDebugLog("SQL Query: " . $query);
-                    overtimeDebugLog("SQL Params: " . print_r($params, true));
-                } else {
-                    $monthRows = fetchSqlsrvRows($stmt);
-
-                    overtimeDebugLog("SQL Rows Found for $m/$y: " . count($monthRows));
-
-                    foreach ($monthRows as $monthRow) {
-                        $attendanceRows[] = $monthRow;
-                    }
-                }
-            }
-
-            $monthCursor->modify('+1 month');
-        }
+        $attendanceRows = fetchOvertimeAttendanceRows(
+            $conn,
+            $dayFrom,
+            $dayTo,
+            $locationList,
+            $companyList,
+            $departmentList
+        );
 
         overtimeDebugLog("Total Attendance Rows Collected: " . count($attendanceRows));
 
@@ -3365,7 +3381,7 @@ function handleOvertimeData($input) {
                 if (in_array((int)($row['ShiftId'] ?? 0), [50, 51], true)) {
                     $record['type'] = '26 Hr Shift';
                     $shift26Records[] = $record;
-                } elseif ($hasNewInTime && $hasNewOutTime) {
+                } elseif (isConfirmedOvertimeDateMatch($row)) {
                     $otRecords[] = $record;
                 } else {
                     $mightBeOT[] = $record;
@@ -6718,6 +6734,72 @@ function handleGetReport($input) {
                 if (!isset($leaveEmployeesByDay[$day])) $leaveEmployeesByDay[$day] = [];
                 $leaveEmployeesByDay[$day][] = $empRecord;
             }
+        }
+    }
+
+    if (canViewOvertimeData($loggedInUserId)) {
+        $overtimeQueryFailed = false;
+        $overtimeRows = fetchOvertimeAttendanceRows(
+            $sqlConn,
+            $dayFrom,
+            $dayTo,
+            $locationList,
+            $companyList,
+            $departmentList,
+            $overtimeQueryFailed
+        );
+
+        if ($overtimeQueryFailed) {
+            echo json_encode([
+                'success' => false,
+                'message' => 'Failed to load overtime attendance records'
+            ]);
+            return;
+        }
+
+        $otEmployeesByDay = [];
+
+        foreach ($overtimeRows as $row) {
+            if (!isConfirmedOvertimeDateMatch($row)) {
+                continue;
+            }
+
+            $attendanceDate = $row['attendanceDate'] instanceof DateTimeInterface
+                ? $row['attendanceDate']->format('Y-m-d')
+                : (string)$row['attendanceDate'];
+            $day = (int)substr($attendanceDate, 8, 2);
+
+            if ($day < $fromDay || $day > $toDay) {
+                continue;
+            }
+
+            $employeeId = (string)$row['EmployeeId'];
+            $departmentId = (int)$row['DepartmentId'];
+            $designationId = (int)$row['EmpDesignationId'];
+            $locationId = (int)$row['LocationId'];
+            $shiftId = (int)$row['ShiftId'];
+            $shift = $shiftDetailsMap[$shiftId] ?? [];
+            $newInTime = $row['NewAttendanceLogInTime'];
+            $newOutTime = $row['NewAttendanceLogOutTime'];
+
+            $otEmployeesByDay[$day][] = [
+                'employeeId' => $employeeId,
+                'employeeCode' => $row['EmployeeCode'] ?? '',
+                'employeeName' => $row['name'] ?? '',
+                'departmentId' => $departmentId,
+                'departmentName' => $depts[$departmentId] ?? null,
+                'designationId' => $designationId,
+                'designationName' => $designationMaster[$designationId]['name'] ?? null,
+                'companyName' => $companyMap[(int)$row['CompanyId']] ?? null,
+                'locationName' => $locationMap[$locationId] ?? null,
+                'shift' => $shift['name'] ?? null,
+                'shiftStartTime' => $shift['begin'] ?? null,
+                'shiftEndTime' => $shift['end'] ?? null,
+                'inTime' => $newInTime instanceof DateTimeInterface ? $newInTime->format('H:i:s') : $newInTime,
+                'outTime' => $newOutTime instanceof DateTimeInterface ? $newOutTime->format('H:i:s') : $newOutTime,
+                'status' => 'Over-Time Paid',
+                'detailStatus' => 'Overtime (Date Match)'
+            ];
         }
     }
 
