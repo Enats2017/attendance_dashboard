@@ -521,60 +521,129 @@
         },
 
 
-        _showDashboardDeptDesigCards(dept, deptEmpsScoped, empMap, location) {
-            const desigMap = {};
-            deptEmpsScoped.forEach((e) => {
-                const name = e.designation || "Staff";
-                const order = e.designationSortOrder || 0;
-                if (!desigMap[name] || order < desigMap[name].order) {
-                    desigMap[name] = { name, order };
+
+        _groupDashboardDesignations(employees, parents) {
+            // Resolve labels globally but count only the employees in this drilldown.
+            const groups = new Map();
+            for (const emp of employees) {
+                const name = emp.designation || "Staff";
+                const id = Number(emp.designationId) || "name:" + name;
+                let root = id;
+                let label = name;
+                const seen = new Set();
+                while (parents[root] && !seen.has(root)) {
+                    seen.add(root);
+                    label = parents[root].name;
+                    root = parents[root].id;
                 }
-            });
-            const desigs = Object.values(desigMap)
-                .sort((a, b) => a.order !== b.order ? a.order - b.order : a.name.localeCompare(b.name))
-                .map((d) => d.name);
-
-            const desigCounts = {};
-            desigs.forEach((d) => (desigCounts[d] = 0));
-            deptEmpsScoped.forEach((e) => {
-                const name = e.designation || "Staff";
-                if (desigCounts[name] !== undefined) {
-                    desigCounts[name]++;
+                const order = Number(emp.designationSortOrder) || 0;
+                if (!groups.has(root)) {
+                    groups.set(root, { name: label, order, count: 0, members: new Map(), grouped: false });
                 }
-            });
-
-            this._currentDashboardDesigData = { dept, deptEmps: deptEmpsScoped, empMap, location };
-
-            const colorCls = ["info", "success", "warning", "accent", "danger"];
-            const desigCardsHtml = desigs.map((d, i) => `
-            <div class="stat-card ${colorCls[i % colorCls.length]} stat-card-clickable" style="flex: 0 1 180px;" data-dashboard-desig="${this._escapeAttr(d)}" onclick="AppController.view._showDashboardDesigDrilldown('${this._escapeAttr(d)}')">
-                <div class="stat-icon"><i class="ph ph-identification-badge"></i></div>
-                <div class="stat-content">
-                    <span class="stat-label">${d}</span>
-                    <span class="stat-value">${desigCounts[d]}</span>
-                    <span class="stat-card-hint">↓ click to view</span>
-                </div>
-            </div>
-        `).join("");
-
-            const panel = document.getElementById("dashboard-dept-location-drilldown");
-            if (!panel) {
-                return;
+                const group = groups.get(root);
+                group.count++;
+                group.order = Math.min(group.order, order);
+                if (root !== id) group.grouped = true;
+                if (!group.members.has(id)) group.members.set(id, { name, order, employees: [] });
+                group.members.get(id).employees.push(emp);
             }
+            const compare = (a, b) => a.order - b.order || a.name.localeCompare(b.name);
+            return [...groups.values()].sort(compare).map(group => ({
+                ...group, members: [...group.members.values()].sort(compare)
+            }));
+        },
+
+        _openDashboardDesignationPopup(context, group, member) {
+            const dialog = document.createElement("dialog");
+            dialog.id = "dashboard-designation-popup";
+            dialog.setAttribute("aria-labelledby", "designation-popup-context");
+            dialog.innerHTML = `
+                <div id="designation-popup-context"></div>
+                <div id="designation-popup-table"></div>
+            `;
+            const path = ["Dashboard", ...context];
+            if (group.grouped && group.name !== member.name) path.push("Parent: " + group.name);
+            path.push(member.name);
+            dialog.firstElementChild.textContent = path.join("  ›  ");
+            dialog.addEventListener("close", () => dialog.remove(), { once: true });
+            dialog.addEventListener("click", event => {
+                if (event.target !== dialog) return;
+                const rect = dialog.getBoundingClientRect();
+                if (event.clientX < rect.left || event.clientX > rect.right ||
+                    event.clientY < rect.top || event.clientY > rect.bottom) dialog.close();
+            });
+            document.body.appendChild(dialog);
+            dialog.showModal();
+            const items = member.employees.map(emp => ({ emp, log: null, date: null }));
+            // The shared table also uses its key in an inline Excel button.
+            const label = this._escapeAttr(member.name).replace(/'/g, "’").replace(/\\/g, "-");
+            this._renderStatCardDrilldown("dashboardDesig_" + label, items, 1,
+                "designation-popup-table", "AppController.view._closeDashboardDesignationPopup()");
+        },
+
+        _closeDashboardDesignationPopup() {
+            document.getElementById("dashboard-designation-popup")?.close();
+        },
+
+        async _renderDashboardDesignationCards(panel, title, employees, context, family = false) {
             panel.style.display = "block";
             panel.innerHTML = `
-            <div style="font-size:13px; font-weight:600; text-transform:uppercase; letter-spacing:0.06em; color:#334155; margin:24px 0 12px; display:flex; align-items:center; gap:8px;">
-                BY ${dept.toUpperCase()}${location ? " — " + this._escapeAttr(location.toUpperCase()) : ""} DESIGNATIONS
-                <span style="flex:1; height:1px; background:#64748b; display:block; border-radius:2px;"></span>
-            </div>
-            <div class="summary-grid" style="grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));">
-                ${desigCardsHtml || '<p style="padding:16px;color:#94a3b8;">No designations found.</p>'}
-            </div>
-            <div id="dashboard-desig-table-container" style="margin-top:8px;"></div>
-        `;
+                <h4 style="margin:24px 0 12px;text-transform:uppercase;">${this._escapeAttr(title)}</h4>
+                <div class="summary-grid">Loading designations...</div>
+                <div class="summary-grid"></div>
+            `;
+            const [grid, children] = panel.querySelectorAll(".summary-grid");
+            let parents = {};
+            try {
+                parents = await AppController.model.fetchDashboardDesignationParents();
+            } catch (error) {
+                console.error("Dashboard designation grouping failed", error);
+                grid.before("Parent mapping unavailable. Showing individual designations.");
+            }
+            if (!grid.isConnected) return;
+
+            const colors = ["info", "success", "warning", "accent", "danger"];
+            const addCard = (container, name, count, grouped, select) => {
+                const card = document.createElement("div");
+                card.className = "stat-card stat-card-clickable " + colors[container.childElementCount % colors.length];
+                card.setAttribute(family ? "data-family-designation" : "data-dashboard-desig", name);
+                card.innerHTML = `
+                    <div class="stat-icon"><i class="ph ph-identification-badge"></i></div>
+                    <div class="stat-content">
+                        <span class="stat-label">${this._escapeAttr(name)}</span>
+                        <span class="stat-value">${count}</span>
+                        <span class="stat-card-hint">${grouped ? "View designations" : "View employees"}</span>
+                    </div>
+                `;
+                card.onclick = () => {
+                    if (grouped) this._closeStatCardDrilldown();
+                    container.querySelectorAll(".active").forEach(el => el.classList.remove("active"));
+                    card.classList.add("active");
+                    select();
+                };
+                container.appendChild(card);
+            };
+            grid.textContent = employees.length ? "" : "No designations found.";
+            for (const group of this._groupDashboardDesignations(employees, parents)) {
+                const showEmployees = member => this._openDashboardDesignationPopup(context, group, member);
+                addCard(grid, group.name, group.count, group.grouped, () => {
+                    children.replaceChildren();
+                    if (!group.grouped) return showEmployees(group.members[0]);
+                    for (const member of group.members) {
+                        addCard(children, member.name, member.employees.length, false, () => showEmployees(member));
+                    }
+                    children.scrollIntoView({ behavior: "smooth", block: "nearest" });
+                });
+            }
             panel.scrollIntoView({ behavior: "smooth", block: "start" });
         },
 
+        _showDashboardDeptDesigCards(dept, deptEmpsScoped, empMap, location) {
+            const panel = document.getElementById("dashboard-dept-location-drilldown");
+            const title = "By " + dept + (location ? " - " + location : "") + " designations";
+            const context = ["Department: " + dept, "Location: " + (location || deptEmpsScoped[0]?.location || "Unassigned")];
+            if (panel) this._renderDashboardDesignationCards(panel, title, deptEmpsScoped, context);
+        },
 
         _showDashboardDeptDrilldown(dept) {
             document.querySelectorAll(".stat-card-clickable[data-dashboard-dept]").forEach((c) => c.classList.remove("active"));
@@ -700,8 +769,7 @@
 
             const scope = AppController.model.getLocationScope();
             if (!scope || scope.count <= 1) {
-                const items = famEmps.map((emp) => ({ log: null, emp, date: null }));
-                this._renderStatCardDrilldown("dashboardFamily_" + familyId, items, 1);
+                this._showFamilyDesignationCards(familyId, famEmps[0]?.location || "Unassigned", famEmps);
                 return;
             }
 
@@ -748,6 +816,7 @@
 
 
         _showFamilyLocationDrilldown(location) {
+            this._closeStatCardDrilldown();
             document.querySelectorAll('[data-family-location]').forEach(c => c.classList.remove('active'));
             const card = this.app.querySelector(`[data-family-location="${location}"]`);
             if (card) {
@@ -758,7 +827,7 @@
             if (!data) {
                 return;
             }
-            this._closeFamilyDesignationTable();
+
 
             const locationEmps = data.famEmps.filter((emp) => (emp.location || "Unassigned") === location);
             this._showFamilyDesignationCards(data.familyId, location, locationEmps);
@@ -770,32 +839,7 @@
                 return;
             }
 
-            const designationMap = new Map();
-
-            locationEmps.forEach((emp) => {
-                const name = emp.designation || "Staff";
-                const order = Number(emp.designationSortOrder) || 0;
-
-                if (!designationMap.has(name)) {
-                    designationMap.set(name, { name, order, count: 0 });
-                }
-
-                const designation = designationMap.get(name);
-                designation.count++;
-
-                if (order < designation.order) {
-                    designation.order = order;
-                }
-            });
-
-            const designations = [...designationMap.values()].sort((a, b) => a.order !== b.order ? a.order - b.order : a.name.localeCompare(b.name));
-
-            this._currentFamilyDesignationData = {
-                familyId,
-                location,
-                employees: locationEmps,
-            };
-
+            panel.style.display = "block";
             let designationPanel = document.getElementById(
                 "dashboard-family-designation-drilldown"
             );
@@ -806,73 +850,9 @@
                 panel.appendChild(designationPanel);
             }
 
-            const colors = ["info", "success", "warning", "accent", "danger"];
-
-            const cardsHtml = designations.map((designation, index) => `
-            <div class="stat-card ${colors[index % colors.length]} stat-card-clickable" data-family-designation="${this._escapeAttr(designation.name)}" onclick="AppController.view._showFamilyDesignationDrilldown('${this._escapeAttr(designation.name)}')">
-                <div class="stat-icon">
-                    <i class="ph ph-identification-badge"></i>
-                </div>
-                <div class="stat-content">
-                    <span class="stat-label">${this._escapeAttr(designation.name)}</span>
-                    <span class="stat-value">${designation.count}</span>
-                    <span class="stat-card-hint">↓ click to view</span>
-                </div>
-            </div>
-        `).join("");
-
-            designationPanel.innerHTML = `
-            <div style="font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:0.06em;color:#334155;margin:24px 0 12px;display:flex;align-items:center;gap:8px;">
-                ${this._escapeAttr(location)} — BY DESIGNATION
-                <span style="flex:1;height:1px;background:#64748b;display:block;border-radius:2px;"></span>
-            </div>
-
-            <div class="summary-grid" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));">
-                ${cardsHtml || '<p style="padding:16px;color:#94a3b8;">No designations found.</p>'}
-            </div>
-
-            <div id="dashboard-family-designation-table" style="margin-top:8px;"></div>
-        `;
-
-            designationPanel.scrollIntoView({ behavior: "smooth", block: "start" });
-        },
-
-        _showFamilyDesignationDrilldown(designation) {
-            document.querySelectorAll("[data-family-designation]").forEach((card) => {
-                card.classList.remove("active");
-            });
-
-            const card = this.app.querySelector(`[data-family-designation="${this._escapeAttr(designation)}"]`);
-            if (card) {
-                card.classList.add("active");
-            }
-
-            const data = this._currentFamilyDesignationData;
-            if (!data) {
-                return;
-            }
-
-            const items = data.employees.filter((emp) => (emp.designation || "Staff") === designation).map((emp) => ({ log: null, emp, date: null }));
-
-            this._renderStatCardDrilldown(
-                `dashboardFamily_${data.familyId}_${data.location}_${designation}`,
-                items,
-                1,
-                "dashboard-family-designation-table",
-                "AppController.view._closeFamilyDesignationTable()"
-            );
-        },
-
-        _closeFamilyDesignationTable() {
-            const panel = document.getElementById("dashboard-family-designation-table");
-            if (panel) {
-                panel.innerHTML = "";
-                panel.style.display = "none";
-            }
-
-            document.querySelectorAll("[data-family-designation]").forEach((card) => {
-                card.classList.remove("active");
-            });
+            const family = this._currentDashboardFamilyData.families.find(f => f.id === familyId);
+            const context = ["Family: " + (family?.name || familyId), "Location: " + location];
+            this._renderDashboardDesignationCards(designationPanel, location + " - By designation", locationEmps, context, true);
         },
 
         _closeFamilyLocationCards() {
@@ -882,34 +862,6 @@
                 panel.innerHTML = "";
             }
             document.querySelectorAll("[data-family-location]").forEach(c => c.classList.remove("active"));
-        },
-
-
-        _showDashboardDesigDrilldown(designation) {
-            document.querySelectorAll(".stat-card-clickable[data-dashboard-desig]").forEach((c) => c.classList.remove("active"));
-            const card = this.app.querySelector(`.stat-card-clickable[data-dashboard-desig="${designation}"]`,);
-            if (card) {
-                card.classList.add("active");
-            }
-
-            const data = this._currentDashboardDesigData;
-            if (!data) {
-                return;
-            }
-            const { dept, deptEmps, empMap } = data;
-
-            const items = deptEmps.filter((e) => (e.designation || "Staff") === designation).map((emp) => ({ log: null, emp, date: null }));
-
-            this._renderStatCardDrilldown("dashboardDesig_" + designation, items, 1);
-        },
-
-
-        _closeDashboardDesigTable() {
-            const c = document.getElementById("dashboard-desig-table-container");
-            if (c) {
-                c.innerHTML = "";
-            }
-            document.querySelectorAll(".stat-card-clickable[data-dashboard-desig]").forEach((el) => el.classList.remove("active"));
         },
 
 

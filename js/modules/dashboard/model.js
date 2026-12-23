@@ -11,6 +11,15 @@
     }
 
     Object.assign(AttendanceModel.prototype, {
+            async fetchDashboardDesignationParents() {
+                const url = new URL(window.APP_CONFIG.API_URL, window.location.origin);
+                url.searchParams.set("action", "dashboard_designation_parents");
+                const response = await fetch(url, { credentials: "include", cache: "no-store" });
+                const result = await response.json();
+                if (!result.success) throw new Error(result.message);
+                return result.data;
+            },
+
             getRequiredHeadcount() {
                 const val = this.state.dashboardData?.requiredHeadcount;
                 return (val === undefined || val === null) ? null : val;

@@ -114,6 +114,10 @@ switch ($action) {
     case 'dashboard_data':
         handleDashboardData($input);
         break;
+
+    case 'dashboard_designation_parents':
+        handleDashboardDesignationParents();
+        break;
     
     case 'overtime_data':
         handleOvertimeData($input);
@@ -7999,6 +8003,33 @@ function handleGetDesignationGlobalOrder() {
         ];
     }
     echo json_encode(['success' => true, 'data' => $data]);
+}
+
+function handleDashboardDesignationParents() {
+    if (!isset($_SESSION['userId'])) {
+        http_response_code(401);
+        echo json_encode(['success' => false, 'message' => 'Not logged in']);
+        return;
+    }
+
+    $sql = "SELECT child.DesignationId, parent.DesignationId AS ParentId, parent.DesignationsName AS ParentName
+            FROM Designations child
+            JOIN Designations parent ON parent.DesignationId = child.ParentDesignationId";
+    $stmt = sqlsrv_query(getSQLServer(), $sql);
+    if (!$stmt) {
+        echo json_encode(['success' => false, 'message' => 'Unable to load dashboard designation parents']);
+        return;
+    }
+
+    $parents = [];
+    while ($row = sqlsrv_fetch_array($stmt, SQLSRV_FETCH_ASSOC)) {
+        $parents[intval($row['DesignationId'])] = [
+            'id' => intval($row['ParentId']),
+            'name' => $row['ParentName']
+        ];
+    }
+    sqlsrv_free_stmt($stmt);
+    echo json_encode(['success' => true, 'data' => (object)$parents]);
 }
 
 function handleGetDesignationParentMapping() {

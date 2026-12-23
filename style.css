@@ -516,17 +516,13 @@ body {
 }
 
 @media (max-width: 900px) {
-    .sidebar {
-        width: 80px;
+    :root {
+        --sidebar-width: 80px;
     }
 
     .sidebar .logo-text,
     .sidebar span {
         display: none;
-    }
-
-    .main-content {
-        margin-left: 80px;
     }
 
     .filter-grid {
@@ -920,6 +916,59 @@ body {
 /* Drilldown panel (sits below the cards) */
 .stat-drilldown-panel {
     margin-bottom: 16px;
+}
+
+body:has(#dashboard-designation-popup[open]) {
+    overflow: hidden;
+}
+
+#dashboard-designation-popup {
+    inset: 0 0 0 var(--sidebar-width);
+    margin: auto;
+    width: min(calc(100% - var(--sidebar-width) - clamp(24px, 4vw, 64px)), 1380px);
+    max-height: 88dvh;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-md);
+    background: var(--white);
+    color: var(--text-main);
+    box-shadow: var(--shadow-md);
+    overscroll-behavior: contain;
+}
+
+#dashboard-designation-popup[open] {
+    display: flex;
+    flex-direction: column;
+}
+
+#designation-popup-table {
+    overflow: auto;
+}
+
+#dashboard-designation-popup::backdrop {
+    left: var(--sidebar-width);
+    background: rgba(15, 23, 42, .48);
+}
+
+#designation-popup-context {
+    padding: 14px 20px;
+    background: var(--bg-main);
+    color: var(--text-muted);
+    font-size: 13px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+#designation-popup-table .drilldown-box {
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+}
+
+#designation-popup-table .drilldown-header,
+#designation-popup-table .drilldown-title,
+#designation-popup-table .pagination-bar {
+    flex-wrap: wrap;
 }
 
 /* ── Drilldown Box (used by both chart drilldowns and stat card drilldowns) ── */
