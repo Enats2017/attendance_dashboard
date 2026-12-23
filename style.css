@@ -918,6 +918,14 @@ body {
     margin-bottom: 16px;
 }
 
+/* Keep the headcount backdrop within the content column, including older inline popup styles. */
+#hc-popup-overlay {
+    left: var(--sidebar-width) !important;
+    right: 0 !important;
+    width: auto !important;
+    overflow: hidden;
+}
+
 body:has(#dashboard-designation-popup[open]) {
     overflow: hidden;
 }

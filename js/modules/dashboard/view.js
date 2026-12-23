@@ -1584,50 +1584,43 @@
             `;
             }).join("");
 
-            // Build Pagination Buttons
-            let pageButtons = "";
-            if (totalPages > 1) {
-                for (let i = 1; i <= totalPages; i++) {
-                    const isActive = i === page;
-                    const btnStyle = isActive 
-                        ? "background:#4f46e5; color:#fff; border-color:#4f46e5;" 
-                        : "background:#fff; color:#334155; border-color:#cbd5e1;";
-                    pageButtons += `
-                    <button style="padding:4px 10px; border:1px solid; border-radius:6px; cursor:pointer; font-size:13px; ${btnStyle}"
-                        onclick="AppController.view._openHcEmployeePopup('${this._escapeAttr(deptName)}', '${this._escapeAttr(designationName)}', ${required}, ${available}, '${this._escapeAttr(locationName || "")}', ${i})">
-                        ${i}
-                    </button>
-                `;
+            const pageButton = (target, text, label, active = false) => `
+                <button type="button" class="btn-page${active ? " btn-page-active" : ""}"
+                    data-hc-page="${target}" aria-label="${label}"
+                    ${active ? 'aria-current="page"' : ""}
+                    ${target < 1 || target > totalPages ? "disabled" : ""}>${text}</button>
+            `;
+            const renderPages = (pager, count) => {
+                const firstPage = Math.max(1, Math.min(page - Math.floor(count / 2), totalPages - count + 1));
+                let pageButtons = pageButton(page - 1, "&lt;", "Previous page");
+                for (let i = firstPage; i < firstPage + count; i++) {
+                    pageButtons += pageButton(i, i, "Page " + i, i === page);
                 }
-            }
-
-            const prevBtn = page > 1 
-                ? `<button style="padding:4px 10px; border:1px solid #cbd5e1; border-radius:6px; background:#fff; cursor:pointer;" onclick="AppController.view._openHcEmployeePopup('${this._escapeAttr(deptName)}', '${this._escapeAttr(designationName)}', ${required}, ${available}, '${this._escapeAttr(locationName || "")}', ${page - 1})"><i class="ph ph-caret-left"></i></button>`
-                : `<button style="padding:4px 10px; border:1px solid #cbd5e1; border-radius:6px; background:#f1f5f9; color:#94a3b8; cursor:not-allowed;" disabled><i class="ph ph-caret-left"></i></button>`;
-
-            const nextBtn = page < totalPages 
-                ? `<button style="padding:4px 10px; border:1px solid #cbd5e1; border-radius:6px; background:#fff; cursor:pointer;" onclick="AppController.view._openHcEmployeePopup('${this._escapeAttr(deptName)}', '${this._escapeAttr(designationName)}', ${required}, ${available}, '${this._escapeAttr(locationName || "")}', ${page + 1})"><i class="ph ph-caret-right"></i></button>`
-                : `<button style="padding:4px 10px; border:1px solid #cbd5e1; border-radius:6px; background:#f1f5f9; color:#94a3b8; cursor:not-allowed;" disabled><i class="ph ph-caret-right"></i></button>`;
+                pageButtons += pageButton(page + 1, "&gt;&gt;", "Next page");
+                pager.innerHTML = pageButtons;
+            };
 
             // Create overlay
             let overlay = document.getElementById("hc-popup-overlay");
             if (!overlay) {
                 overlay = document.createElement("div");
                 overlay.id = "hc-popup-overlay";
-                overlay.style.cssText = "position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);z-index:9999;display:flex;align-items:center;justify-content:center;";
-                document.body.appendChild(overlay);
+                this.app.querySelector(".main-content").appendChild(overlay);
             }
+            const menuRight = this.app.querySelector(".sidebar").getBoundingClientRect().right;
+            overlay.style.cssText = "position:fixed;top:0;bottom:0;right:0;width:auto;background:rgba(0,0,0,0.5);z-index:9999;display:flex;align-items:center;justify-content:center;";
+            overlay.style.setProperty("left", menuRight + "px", "important");
 
             // Popup HTML
             overlay.innerHTML = `
-            <div style="background:#fff; border-radius:12px; width:900px; max-width:95%; padding:24px; box-shadow:0 10px 25px rgba(0,0,0,0.2); display:flex; flex-direction:column; max-height:90vh;">
+            <div style="background:#fff; border-radius:12px; width:900px; max-width:95%; min-width:0; box-sizing:border-box; padding:clamp(10px,2vw,24px); overflow:auto; box-shadow:0 10px 25px rgba(0,0,0,0.2); display:flex; flex-direction:column; max-height:90vh;">
                 
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
                     <h3 style="margin:0; font-size:18px; font-weight:700;">Employees - ${this._escapeAttr(deptName)} (${this._escapeAttr(designationName)})</h3>
                     <button onclick="document.getElementById('hc-popup-overlay').style.display='none'" style="background:none; border:none; font-size:24px; cursor:pointer; color:#64748b;">&times;</button>
                 </div>
 
-                <div style="font-size:13px; color:#475569; margin-bottom:16px; display:flex; gap:24px;">
+                <div style="font-size:13px; color:#475569; margin-bottom:16px; display:flex; flex-wrap:wrap; gap:8px 24px;">
                     <span>Department: <b>${this._escapeAttr(deptName)}</b></span>
                     <span>Designation: <b>${this._escapeAttr(designationName)}</b></span>
                     ${locationName ? `<span>Location: <b>${this._escapeAttr(locationName)}</b></span>` : ""}
@@ -1652,21 +1645,49 @@
                     </table>
                 </div>
 
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-top:16px;">
+                <div style="display:flex; flex-wrap:wrap; gap:10px; justify-content:space-between; align-items:center; margin-top:16px;">
                     <div style="font-size:13px; color:#64748b;">
                         Showing ${emps.length > 0 ? startIndex + 1 : 0} to ${Math.min(startIndex + pageSize, emps.length)} of ${emps.length} employees
                     </div>
-                    <div style="display:flex; gap:6px;">
-                        ${prevBtn}
-                        ${pageButtons}
-                        ${nextBtn}
-                    </div>
+                    <div data-hc-pager style="display:flex; flex:1 0 106px; min-width:0; justify-content:flex-end; gap:5px;"></div>
                 </div>
 
             </div>
         `;
         
+            overlay.onclick = event => {
+                const button = event.target.closest("[data-hc-page]");
+                if (button && !button.disabled) {
+                    this._openHcEmployeePopup(deptName, designationName, required, available, locationName, Number(button.dataset.hcPage));
+                }
+            };
             overlay.style.display = "flex";
+            this._hcPagerObserver?.disconnect();
+            this._hcMenuObserver?.disconnect();
+            const menu = this.app.querySelector(".sidebar");
+            this._hcMenuObserver = new ResizeObserver(() => {
+                overlay.style.setProperty("left", menu.getBoundingClientRect().right + "px", "important");
+            });
+            this._hcMenuObserver.observe(menu);
+            if (totalPages > 1) {
+                const pager = overlay.querySelector("[data-hc-pager]");
+                renderPages(pager, 1);
+                const buttonWidth = pager.firstElementChild.offsetWidth;
+                const gap = parseFloat(getComputedStyle(pager).columnGap);
+                let visible = 1;
+                const fitPages = () => {
+                    if (!pager.clientWidth) return;
+                    // Reserve two slots for the previous and next buttons.
+                    const slots = Math.floor((pager.clientWidth + gap) / (buttonWidth + gap));
+                    const count = Math.max(1, Math.min(totalPages, slots - 2));
+                    if (visible === count) return;
+                    visible = count;
+                    renderPages(pager, count);
+                };
+                fitPages();
+                this._hcPagerObserver = new ResizeObserver(fitPages);
+                this._hcPagerObserver.observe(pager);
+            }
         },
 
         _toggleHcDesigRow(desigRowId, deptName, designationName) {
