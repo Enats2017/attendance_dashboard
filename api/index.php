@@ -3626,7 +3626,7 @@ function handleGetDepartmentDesignationMapping($input = []) {
 
     $mappingByDept = [];
 
-    $sqlMap = "SELECT Id, UserId, DepartmentId, DesignationId, ParentDesignationId, IsActive, SortOrder FROM DepartmentDesignationMapping WITH (NOLOCK) WHERE IsActive = 1 AND UserId = ?";
+    $sqlMap = "SELECT Id, UserId, DepartmentId, DesignationId, IsActive, SortOrder FROM DepartmentDesignationMapping WITH (NOLOCK) WHERE IsActive = 1 AND UserId = ?";
 
     $stmtMap = sqlsrv_query($conn, $sqlMap, [$targetUserId]);
 
@@ -3640,7 +3640,6 @@ function handleGetDepartmentDesignationMapping($input = []) {
 
             $mappingByDept[$deptId][] = [
                 'designationId' => intval($row['DesignationId']),
-                'parentDesignationId' => $row['ParentDesignationId'] !== null ? intval($row['ParentDesignationId']) : null,
                 'sortOrder' => $row['SortOrder'] !== null ? intval($row['SortOrder']) : null
             ];
         }
@@ -3750,8 +3749,6 @@ function handleSaveDepartmentDesignationMapping($input) {
         $deptId = intval($item['departmentId'] ?? 0);
         $desigId = intval($item['designationId'] ?? 0);
 
-        $parentDesigId = isset($item['parentDesignationId']) && $item['parentDesignationId'] !== '' && $item['parentDesignationId'] !== null ? intval($item['parentDesignationId']) : null;
-
         $isActive = !empty($item['isActive']) ? 1 : 0;
 
         $sortOrder = isset($item['sortOrder']) && $item['sortOrder'] !== '' ? intval($item['sortOrder']) : null;
@@ -3774,11 +3771,11 @@ function handleSaveDepartmentDesignationMapping($input) {
         $existingRow = $checkStmt ? sqlsrv_fetch_array($checkStmt, SQLSRV_FETCH_ASSOC) : null;
 
         if ($existingRow) {
-            $sql = "UPDATE DepartmentDesignationMapping SET ParentDesignationId = ?, IsActive = ?, SortOrder = ?, UpdatedAt = GETDATE() WHERE Id = ? AND UserId = ?";
-            $params = [$parentDesigId, $isActive, $sortOrder, $existingRow['Id'], $targetUserId];
+            $sql = "UPDATE DepartmentDesignationMapping SET IsActive = ?, SortOrder = ?, UpdatedAt = GETDATE() WHERE Id = ? AND UserId = ?";
+            $params = [$isActive, $sortOrder, $existingRow['Id'], $targetUserId];
         } else {
-            $sql = "INSERT INTO DepartmentDesignationMapping (UserId, DepartmentId, DesignationId, ParentDesignationId, IsActive, SortOrder, CreatedAt) VALUES (?, ?, ?, ?, ?, ?, GETDATE())";
-            $params = [$targetUserId, $deptId, $desigId, $parentDesigId, $isActive, $sortOrder];
+            $sql = "INSERT INTO DepartmentDesignationMapping (UserId, DepartmentId, DesignationId, IsActive, SortOrder, CreatedAt) VALUES (?, ?, ?, ?, ?, GETDATE())";
+            $params = [$targetUserId, $deptId, $desigId, $isActive, $sortOrder];
         }
 
         $stmt = sqlsrv_query($conn, $sql, $params);
@@ -6093,79 +6090,60 @@ function handleGetReport($input) {
     }
  
     $designationMaster = [];
-    $stmtDesignationMaster = sqlsrv_query($sqlConn, "SELECT DesignationId, DesignationsName, SortOrder FROM Designations WITH (NOLOCK)");
- 
-    if ($stmtDesignationMaster) {
-        while ($row = sqlsrv_fetch_array($stmtDesignationMaster, SQLSRV_FETCH_ASSOC)) {
-            $designationMaster[(int)$row['DesignationId']] = [
-                'name' => $row['DesignationsName'],
-                'sortOrder' => (int)$row['SortOrder']
-            ];
-        }
-    }
- 
-    $sqlDesig = "SELECT DDM.DepartmentId, DG.DesignationId, DG.DesignationsName, DG.SortOrder AS DesigSortOrder, DDM.ParentDesignationId FROM DepartmentDesignationMapping DDM WITH (NOLOCK) INNER JOIN Designations DG WITH (NOLOCK) ON DDM.DesignationId = DG.DesignationId WHERE DDM.IsActive = 1 AND DDM.UserId = ? AND DDM.DepartmentId IN ($departmentList) ORDER BY CASE WHEN DG.SortOrder IS NULL OR DG.SortOrder = 0 THEN 1 ELSE 0 END, DG.SortOrder ASC, DG.DesignationsName ASC";
- 
-    $stmtDesig = sqlsrv_query($sqlConn, $sqlDesig, [$targetUserId]);
- 
-    if (!$stmtDesig) {
-        echo json_encode([
-            'success' => false,
-            'message' => 'Query failed (designations)',
-            'errors' => sqlsrv_errors()
-        ]);
- 
+    $stmtDesignationMaster = sqlsrv_query($sqlConn, "SELECT DesignationId, DesignationsName, SortOrder, ParentDesignationId FROM Designations WITH (NOLOCK)");
+    if (!$stmtDesignationMaster) {
+        echo json_encode(['success' => false, 'message' => 'Unable to load report designations']);
         return;
     }
- 
-    
-    $tempDesig = [];
- 
-    if ($stmtDesig) {
-        while ($row = sqlsrv_fetch_array($stmtDesig, SQLSRV_FETCH_ASSOC)) {
-            $deptId = intval($row['DepartmentId']);
-            $designationId = intval($row['DesignationId']);
- 
-            if (!isset($tempDesig[$deptId][$designationId])) {
-                $tempDesig[$deptId][$designationId] = [
-                    'id' => $designationId,
-                    'name' => $row['DesignationsName'],
-                    'sortOrder' => intval($row['DesigSortOrder']),
-                    'parentId' => $row['ParentDesignationId'] !== null ? intval($row['ParentDesignationId']) : null
-                ];
+
+    while ($row = sqlsrv_fetch_array($stmtDesignationMaster, SQLSRV_FETCH_ASSOC)) {
+        $id = (int)$row['DesignationId'];
+        $designationMaster[$id] = [
+            'id' => $id,
+            'name' => $row['DesignationsName'],
+            'sortOrder' => (int)$row['SortOrder'],
+            'parentId' => $row['ParentDesignationId'] === null ? null : (int)$row['ParentDesignationId'],
+            'parentName' => null
+        ];
+    }
+    sqlsrv_free_stmt($stmtDesignationMaster);
+
+    // Resolve once for both employee counts and standard HC, independent of department assignments.
+    $reportingDesigMap = [];
+    foreach ($designationMaster as $id => $designation) {
+        $root = $id;
+        $seen = [];
+        while (($parent = $designationMaster[$root]['parentId']) !== null && isset($designationMaster[$parent])) {
+            if (isset($seen[$parent])) {
+                $root = $id;
+                break;
             }
+            $seen[$root] = true;
+            $root = $parent;
+        }
+        $reportingDesigMap[$id] = $root;
+    }
+
+    $sqlDesig = "SELECT DepartmentId, DesignationId FROM DepartmentDesignationMapping WITH (NOLOCK)
+                 WHERE IsActive = 1 AND UserId = ? AND DepartmentId IN ($departmentList)";
+    $stmtDesig = sqlsrv_query($sqlConn, $sqlDesig, [$targetUserId]);
+    if (!$stmtDesig) {
+        echo json_encode(['success' => false, 'message' => 'Query failed (designations)']);
+        return;
+    }
+
+    $desigByDept = [];
+    while ($row = sqlsrv_fetch_array($stmtDesig, SQLSRV_FETCH_ASSOC)) {
+        $deptId = (int)$row['DepartmentId'];
+        $root = $reportingDesigMap[(int)$row['DesignationId']] ?? null;
+        if ($root !== null) {
+            $desigByDept[$deptId][$root] = $designationMaster[$root];
+            $desigByDept[$deptId][$root]['parentId'] = null;
         }
     }
- 
-    $desigByDept = [];
-    $reportingDesigMap = [];
- 
-    foreach ($tempDesig as $deptId => $designations) {
-        $designationMap = $designations;
- 
-        foreach ($designationMap as $designationId => $d) {
-            $currentId = $designationId;
-            $visited = [];
- 
-            while (isset($designationMap[$currentId]) && $designationMap[$currentId]['parentId'] !== null) {
-                if (isset($visited[$currentId])) {
-                    break;
-                }
- 
-                $visited[$currentId] = true;
-                $currentId = $designationMap[$currentId]['parentId'];
-            }
- 
-            $reportingDesigMap[$deptId][$designationId] = $currentId;
-        }
- 
-        foreach ($designationMap as $d) {
-            if ($d['parentId'] === null) {
-                $d['parentName'] = null;
-                $desigByDept[$deptId][] = $d;
-            }
-        }
- 
+    sqlsrv_free_stmt($stmtDesig);
+
+    foreach (array_keys($desigByDept) as $deptId) {
         if (!empty($desigByDept[$deptId])) {
             usort($desigByDept[$deptId], function ($a, $b) {
                 $aEmpty = empty($a['sortOrder']);
@@ -6240,7 +6218,7 @@ function handleGetReport($input) {
             $empId = (string)$row['EmployeeId'];
             $deptId = intval($row['DepartmentId']);
             $desigId = intval($row['DesignationId']);
-            $reportDesigId = $reportingDesigMap[$deptId][$desigId] ?? $desigId;
+            $reportDesigId = $reportingDesigMap[$desigId] ?? $desigId;
             $code = $row['EmployeeCode'];
             $name = $row['EmployeeName'];
             $status = $row['Status'];
@@ -6882,7 +6860,7 @@ function handleGetReport($input) {
     $reportingDesigHcMap = [];
     foreach ($desigHcMap as $deptId => $designationHcs) {
         foreach ($designationHcs as $desigId => $hc) {
-            $reportDesigId = $reportingDesigMap[$deptId][$desigId] ?? $desigId;
+            $reportDesigId = $reportingDesigMap[$desigId] ?? $desigId;
             if (!isset($reportingDesigHcMap[$deptId][$reportDesigId])) {
                 $reportingDesigHcMap[$deptId][$reportDesigId] = 0;
             }

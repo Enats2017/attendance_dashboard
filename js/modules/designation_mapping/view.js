@@ -216,22 +216,10 @@
         }
 
         const existing = mappingByDept[deptId] || [];
-        const existingMap = {};
-
-        existing.forEach(m => {
-            existingMap[Number(m.designationId)] = {
-                assigned: true,
-                parentDesignationId: m.parentDesignationId !== null && m.parentDesignationId !== undefined ? Number(m.parentDesignationId) : null
-            };
-        });
-
-        const parentSelections = {};
-        Object.keys(existingMap).forEach(designationId => {
-            parentSelections[Number(designationId)] = existingMap[designationId].parentDesignationId;
-        });
+        const assignedIds = new Set(existing.map(m => Number(m.designationId)));
 
         const rowsHtml = designations.map(d => {
-            const checked = Object.prototype.hasOwnProperty.call(existingMap, Number(d.id));
+            const checked = assignedIds.has(Number(d.id));
             return `
                 <label style="display:flex; align-items:center; gap:10px; padding:14px 16px; border:1px solid ${checked ? "#4f46e5" : "#dbe4f0"}; background:${checked ? "#eef2ff" : "#fff"}; border-radius:10px; cursor:pointer; transition:.2s; font-size:14px; font-weight:500;" class="ddm-item">
                     <input type="checkbox" class="ddm-checkbox" value="${d.id}" ${checked ? "checked" : ""}>
@@ -241,59 +229,6 @@
         }).join("");
 
         const mainContainer = document.getElementById("ddm-main-container");
-
-        const renderParentChildMapping = () => {
-            const container = document.getElementById("ddm-parent-child-container");
-            if (!container) {
-                return;
-            }
-            const checkedIds = Array.from(mainContainer.querySelectorAll(".ddm-checkbox:checked")).map(cb => Number(cb.value));
-            const assignedDesignations = designations.filter(d => checkedIds.includes(Number(d.id)));
-
-            if (assignedDesignations.length === 0) {
-                container.innerHTML = `
-                    <div style="padding:20px; text-align:center; color:#64748b; font-size:14px;">
-                        No designations assigned.
-                    </div>
-                `;
-                return;
-            }
-
-            container.innerHTML = assignedDesignations.map(d => {
-                const designationId = Number(d.id);
-                const selectedParentId = parentSelections[designationId] ?? null;
-                const parentOptions = assignedDesignations.filter(parent => Number(parent.id) !== designationId).map(parent => {
-                    const parentId = Number(parent.id);
-                    return `
-                        <option value="${parentId}" ${ Number(selectedParentId) === parentId ? "selected" : "" }>
-                            ${this._escapeAttr(parent.name)}
-                        </option>
-                    `;
-                }).join("");
-
-                return `
-                    <div class="ddm-parent-child-row" data-designation-id="${designationId}" style="display:grid; grid-template-columns:1fr 1fr; gap:20px; align-items:center; padding:12px 14px; border-bottom:1px solid #e5e7eb;">
-                        <div style="font-size:14px; font-weight:600; color:#1f2937;">
-                            ${this._escapeAttr(d.name)}
-                        </div>
-
-                        <select class="ddm-parent-select" data-designation-id="${designationId}"style=" width:100%; padding:9px 12px; border:1px solid #dbe4f0; border-radius:8px; background:#fff; font-size:14px;">
-                            <option value="">
-                                -- None --
-                            </option>
-                            ${parentOptions}
-                        </select>
-                    </div>
-                `;
-            }).join("");
-
-            container.querySelectorAll(".ddm-parent-select").forEach(select => {
-                select.addEventListener("change", () => {
-                    const designationId = Number(select.dataset.designationId);
-                    parentSelections[designationId] = select.value !== "" ? Number(select.value) : null;
-                });
-            });
-        };
 
         mainContainer.innerHTML = `
             <button id="ddm-back-btn" style="border:none; background:#fff; border:1px solid #dbe4f0; padding:10px 18px; border-radius:8px; cursor:pointer; margin-bottom:20px; font-weight:600;">
@@ -338,24 +273,6 @@
                     }
                 </div>
 
-                <!-- Parent Child Mapping -->
-                <div style="border:1px solid #e5e7eb; border-radius:10px; overflow:hidden; margin-bottom:20px;">
-                    <div style="padding:14px 16px; background:#f8fafc; border-bottom:1px solid #e5e7eb;">
-                        <div style="font-size:16px; font-weight:700; color:#111827;">
-                            Parent-Child Designation Mapping
-                        </div>
-                        <div style="margin-top:4px; font-size:13px; color:#64748b;">
-                            Select a parent designation for each assigned designation.
-                        </div>
-                    </div>
-
-                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:20px; padding:12px 14px; background:#f8fafc; border-bottom:1px solid #e5e7eb; font-size:13px; font-weight:700; color:#475569;">
-                        <div>Designation</div>
-                        <div>Parent Designation</div>
-                    </div>
-                    <div id="ddm-parent-child-container"></div>
-                </div>
-
                 <!-- Search -->
                 <input id="ddm-search" placeholder="Search Designation..." style="width:100%; padding:12px 14px; border:1px solid #dbe4f0; border-radius:8px; margin-bottom:20px; box-sizing:border-box;">
 
@@ -366,7 +283,6 @@
             </div>
         `;
 
-        renderParentChildMapping();
 
         mainContainer.querySelectorAll(".ddm-remove-chip").forEach(btn => {
             btn.onclick = async () => {
@@ -385,20 +301,6 @@
             };
         });
 
-        mainContainer.querySelectorAll(".ddm-checkbox").forEach(cb => {
-            cb.addEventListener("change", () => {
-                const designationId = Number(cb.value);
-                if (cb.checked) {
-                    if (!Object.prototype.hasOwnProperty.call(parentSelections,designationId)) {
-                        parentSelections[designationId] = null;
-                    }
-                } else {
-                    delete parentSelections[designationId];
-                }
-                renderParentChildMapping();
-            });
-        });
-
         document.getElementById("ddm-search").addEventListener("input", function () {
             const value = this.value.toLowerCase();
             mainContainer.querySelectorAll(".ddm-item").forEach(item => {
@@ -409,24 +311,11 @@
         document.getElementById("ddm-back-btn").onclick = () => {this._initDeptDesignationMappingTab(this._ddmModel, this._currentDeptDesigMappingData?.targetUserId ?? null);};
 
         document.getElementById("ddm-save-btn").onclick = async () => {
-            const items = [];
-            mainContainer.querySelectorAll(".ddm-item").forEach(row => {
-                    const cb = row.querySelector(".ddm-checkbox");
-                    const designationId = Number(cb.value);
-                    const parentDesignationId = cb.checked ? (parentSelections[designationId] ?? null) : null;
-                    items.push({
-                        departmentId: Number(deptId),
-                        designationId: designationId,
-                        parentDesignationId: parentDesignationId,
-                        isActive: cb.checked
-                    })
-                });
-
-            const invalidSelfParent = items.find(item => item.parentDesignationId !== null &&Number(item.parentDesignationId) === Number(item.designationId));
-            if (invalidSelfParent) {
-                this.showToast("A designation cannot be its own parent.", "error");
-                return;
-            }
+            const items = Array.from(mainContainer.querySelectorAll(".ddm-checkbox"), cb => ({
+                departmentId: Number(deptId),
+                designationId: Number(cb.value),
+                isActive: cb.checked
+            }));
 
             this.showOverlay("Saving mapping...");
 
