@@ -208,6 +208,7 @@ class AttendanceView {
             <div id="drilldown-overlay" class="overlay hidden"></div>
         `;
 
+        if (state.activeTab === "feature") this._bindDashboardHighlights();
         this._restoreFilterValues(state.filters);
         if (state.activeTab === "overtime") {
             const container = document.getElementById("overtime-module-container");

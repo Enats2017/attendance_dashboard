@@ -388,6 +388,33 @@
         `;
         },
 
+        _bindDashboardHighlights() {
+            const root = this.app.querySelector(".dashboard-card-groups");
+            const owners = new Map();
+            let selected = null;
+            const sync = () => {
+                const active = new Set();
+                for (const [content, card] of owners) {
+                    if (!content.isConnected || !card.isConnected) owners.delete(content);
+                    else active.add(card);
+                }
+                root.querySelectorAll(".stat-card.active").forEach(card => {
+                    if (!active.has(card)) card.classList.remove("active");
+                });
+                active.forEach(card => card.classList.add("active"));
+            };
+            // Capture the source before the existing click handlers reset active classes.
+            root.addEventListener("click", event => {
+                selected = event.target.closest(".stat-card-clickable");
+            }, true);
+            root.addEventListener("click", sync);
+            this._trackDashboardContent = content => {
+                if (selected && content) owners.set(content, selected);
+                sync();
+            };
+            this._syncDashboardHighlights = sync;
+        },
+
         _showWorkforceSelected(type) {
             document.querySelectorAll(".stat-card-clickable").forEach(c => c.classList.remove("active"));
             const card = this.app.querySelector(`.stat-card-clickable[data-workforce="${type}"]`);
@@ -587,7 +614,12 @@
                 <div id="designation-popup-table"></div>
             `;
             dialog.firstElementChild.textContent = ["Dashboard", ...context].join("  \u203a  ");
-            dialog.addEventListener("close", () => dialog.remove(), { once: true });
+            dialog.addEventListener("close", () => {
+                dialog.remove();
+                this.app.querySelectorAll(".dashboard-card-groups .stat-category-item.active")
+                    .forEach(item => item.classList.remove("active"));
+                this._syncDashboardHighlights();
+            }, { once: true });
             dialog.addEventListener("click", event => {
                 if (event.target !== dialog) return;
                 const rect = dialog.getBoundingClientRect();
@@ -595,6 +627,7 @@
                     event.clientY < rect.top || event.clientY > rect.bottom) dialog.close();
             });
             this.app.appendChild(dialog);
+            this._trackDashboardContent(dialog);
             dialog.showModal();
         },
 
@@ -623,12 +656,8 @@
             heading.style.display = "flex";
             heading.style.alignItems = "center";
             heading.appendChild(close);
+            this._trackDashboardContent(close);
             close.onclick = () => {
-                let source = panel.previousElementSibling;
-                while (source && !source.matches(".summary-grid, .dashboard-group-title")) {
-                    source = source.previousElementSibling;
-                }
-                source?.querySelectorAll(".stat-card.active").forEach(card => card.classList.remove("active"));
                 if (panel.id === "dashboard-dept-drilldown") this._closeDashboardDeptLocationCards();
                 if (panel.id === "dashboard-location-drilldown" && panel.querySelector("[data-headcount-location]")) {
                     this._closeStatCardDrilldown();
@@ -646,6 +675,7 @@
                 <div class="dashboard-child-designations"></div>
             `;
             const grid = panel.querySelector(".summary-grid");
+            this._addDashboardCardClose(panel);
             const childPanel = panel.querySelector(".dashboard-child-designations");
             let parents = {};
             try {
@@ -694,7 +724,6 @@
                     childPanel.scrollIntoView({ behavior: "smooth", block: "nearest" });
                 });
             }
-            this._addDashboardCardClose(panel);
             panel.scrollIntoView({ behavior: "smooth", block: "start" });
         },
 
@@ -1462,7 +1491,7 @@
             </div>
         `;
 
-            this._addDashboardCardClose(panel);
+            this._trackDashboardContent(panel.firstElementChild);
             panel.scrollIntoView({ behavior: "smooth", block: "start" });
         },
 
