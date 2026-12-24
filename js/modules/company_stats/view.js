@@ -297,6 +297,7 @@
             </div>
         `;
 
+            this._addDashboardCardClose(panel);
             panel.scrollIntoView({ behavior: "smooth", block: "start" });
         },
 
@@ -349,6 +350,7 @@
             </div>
             <div id="dashboard-category-company-drilldown" style="margin-top:8px;"></div>
         `;
+            this._addDashboardCardClose(panel);
             panel.scrollIntoView({ behavior: "smooth", block: "start" });
         },
 
@@ -405,6 +407,7 @@
                 ${cardsHtml}
             </div>
         `;
+            this._addDashboardCardClose(panel);
             panel.scrollIntoView({ behavior: "smooth", block: "start" });
         },
 
@@ -527,6 +530,7 @@
                 ${cardsHtml}
             </div>
         `;
+            this._addDashboardCardClose(panel);
             panel.scrollIntoView({ behavior: "smooth", block: "start" });
         },
 

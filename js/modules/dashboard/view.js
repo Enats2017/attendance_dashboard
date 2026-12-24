@@ -490,6 +490,7 @@
                 ${cardsHtml}
             </div>
         `;
+            this._addDashboardCardClose(panel);
             panel.scrollIntoView({ behavior: "smooth", block: "start" });
         },
 
@@ -610,14 +611,42 @@
             document.getElementById("dashboard-designation-popup")?.close();
         },
 
+        _addDashboardCardClose(panel) {
+            const root = panel.closest(".dashboard-card-groups");
+            if (!root || !panel.firstElementChild || panel.querySelector(":scope > :first-child > .dashboard-card-close")) return;
+            const heading = panel.firstElementChild;
+            const close = document.createElement("button");
+            close.type = "button";
+            close.className = "dashboard-card-close";
+            close.textContent = "\u00d7 Close";
+            close.setAttribute("aria-label", "Close " + heading.textContent.trim());
+            heading.style.display = "flex";
+            heading.style.alignItems = "center";
+            heading.appendChild(close);
+            close.onclick = () => {
+                let source = panel.previousElementSibling;
+                while (source && !source.matches(".summary-grid, .dashboard-group-title")) {
+                    source = source.previousElementSibling;
+                }
+                source?.querySelectorAll(".stat-card.active").forEach(card => card.classList.remove("active"));
+                if (panel.id === "dashboard-dept-drilldown") this._closeDashboardDeptLocationCards();
+                if (panel.id === "dashboard-location-drilldown" && panel.querySelector("[data-headcount-location]")) {
+                    this._closeStatCardDrilldown();
+                }
+                panel.replaceChildren();
+                panel.style.display = "none";
+            };
+        },
+
         async _renderDashboardDesignationCards(panel, title, employees, context, family = false) {
             panel.style.display = "block";
             panel.innerHTML = `
                 <h4 style="margin:24px 0 12px;text-transform:uppercase;">${this._escapeAttr(title)}</h4>
                 <div class="summary-grid">Loading designations...</div>
-                <div class="summary-grid"></div>
+                <div class="dashboard-child-designations"></div>
             `;
-            const [grid, children] = panel.querySelectorAll(".summary-grid");
+            const grid = panel.querySelector(".summary-grid");
+            const childPanel = panel.querySelector(".dashboard-child-designations");
             let parents = {};
             try {
                 parents = await AppController.model.fetchDashboardDesignationParents();
@@ -652,14 +681,20 @@
             for (const group of this._groupDashboardDesignations(employees, parents)) {
                 const showEmployees = member => this._openDashboardDesignationPopup(context, group, member);
                 addCard(grid, group.name, group.count, group.grouped, () => {
-                    children.replaceChildren();
+                    childPanel.replaceChildren();
                     if (!group.grouped) return showEmployees(group.members[0]);
+                    childPanel.style.display = "block";
+                    childPanel.innerHTML = '<h4 style="margin:16px 0 12px"></h4><div class="summary-grid"></div>';
+                    childPanel.firstElementChild.textContent = group.name + " - Designations";
+                    this._addDashboardCardClose(childPanel);
+                    const children = childPanel.lastElementChild;
                     for (const member of group.members) {
                         addCard(children, member.name, member.employees.length, false, () => showEmployees(member));
                     }
-                    children.scrollIntoView({ behavior: "smooth", block: "nearest" });
+                    childPanel.scrollIntoView({ behavior: "smooth", block: "nearest" });
                 });
             }
+            this._addDashboardCardClose(panel);
             panel.scrollIntoView({ behavior: "smooth", block: "start" });
         },
 
@@ -733,6 +768,7 @@
                 ${cardsHtml}
             </div>
         `;
+            this._addDashboardCardClose(panel);
             panel.scrollIntoView({ behavior: "smooth", block: "start" });
         },
 
@@ -836,6 +872,7 @@
                 ${cardsHtml}
             </div>
         `;
+            this._addDashboardCardClose(panel);
             panel.scrollIntoView({ behavior: "smooth", block: "start" });
         },
 
@@ -1308,6 +1345,7 @@
                 ${cardsHtml}
             </div>
         `;
+            this._addDashboardCardClose(panel);
             panel.scrollIntoView({ behavior: "smooth", block: "start" });
         },
 
@@ -1424,6 +1462,7 @@
             </div>
         `;
 
+            this._addDashboardCardClose(panel);
             panel.scrollIntoView({ behavior: "smooth", block: "start" });
         },
 
@@ -1873,6 +1912,7 @@
                 ${cardsHtml}
             </div>
         `;
+            this._addDashboardCardClose(panel);
             panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
         },
 

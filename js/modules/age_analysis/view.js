@@ -274,6 +274,7 @@
                 ${cardsHtml}
             </div>
         `;
+            this._addDashboardCardClose(panel);
             panel.scrollIntoView({ behavior: "smooth", block: "start" });
         },
 
