@@ -2158,7 +2158,14 @@ class AttendanceView {
     }
 
     
-    _renderStatCardDrilldown(key, items, page = 1, containerId = "stat-card-drilldown", closeHandler = "AppController.view._closeStatCardDrilldown()", fullItems = null, fullExportName = null) {
+    _renderStatCardDrilldown(key, items, page = 1, containerId = "stat-card-drilldown", closeHandler = "AppController.view._closeStatCardDrilldown()", fullItems = null, fullExportName = null, dashboardPath = null) {
+        // Required and Gap render their own inline breakdown outside this employee list.
+        if (containerId === "stat-card-drilldown" && this.app.querySelector(".dashboard-card-groups")) {
+            this._openDashboardEmployeePopup(dashboardPath || this._dashboardEmployeeContext(key));
+            containerId = "designation-popup-table";
+            closeHandler = "AppController.view._closeDashboardEmployeePopup()";
+        }
+        const dashboardPopup = containerId === "designation-popup-table";
         this._statCardKey = key;
         this._statCardItems = items;
         this._statCardFullItems = fullItems;
@@ -2236,7 +2243,7 @@ class AttendanceView {
         const isHalfPresent = key === "halfPresent";
         const isWeeklyOff = key === "weeklyOff";
 
-        const isDashboardMode = items.length > 0 && items[0].log === null && !isResignedOnly && !isNewJoinedOnly && !isJoinExitRelated;
+        const isDashboardMode = dashboardPopup || (items.length > 0 && items[0].log === null && !isResignedOnly && !isNewJoinedOnly && !isJoinExitRelated);
 
         if (isDashboardMode || isAgeGroup) {
             items = [...items].sort((a, b) => {
@@ -2574,6 +2581,7 @@ class AttendanceView {
                 <div class="drilldown-header">
                     <div class="drilldown-title">
                         ${(() => {
+                            if (dashboardPopup) return "Employees";
                             if (titleMap[key]) {
                                 return titleMap[key];
                             }
@@ -2655,7 +2663,7 @@ class AttendanceView {
                         <small>${items.length} records</small>
                     </div>
                     <div class="drilldown-btn-group">
-                        <button class="btn-drill btn-drill-excel" onclick="AppController.view.exportExcel(AppController.view._statCardExportData, '${key}-employees')">
+                        <button class="btn-drill btn-drill-excel" onclick="AppController.view.exportExcel(AppController.view._statCardExportData, ${dashboardPopup ? "AppController.view._statCardKey + '-employees'" : `'${key}-employees'`})">
                             ↓ Excel
                         </button>
                         ${this._statCardFullItems && this._statCardFullItems.length ? `
@@ -2680,7 +2688,7 @@ class AttendanceView {
 
                 <div class="pagination-bar">
                     <div class="pagination-text">
-                        Showing ${(currentPage - 1) * pageSize + 1}–${Math.min(currentPage * pageSize, items.length)}
+                        Showing ${dashboardPopup && !items.length ? 0 : (currentPage - 1) * pageSize + 1}–${Math.min(currentPage * pageSize, items.length)}
                         of ${items.length} &nbsp;·&nbsp; Page ${currentPage} of ${totalPages}
                     </div>
                     <div class="pagination-buttons">
@@ -2697,7 +2705,8 @@ class AttendanceView {
                 </div>
             </div>
         `;
-        panel.scrollIntoView({ behavior: "smooth", block: "start" });
+        if (dashboardPopup) panel.scrollTop = 0;
+        else panel.scrollIntoView({ behavior: "smooth", block: "start" });
     }
 
     

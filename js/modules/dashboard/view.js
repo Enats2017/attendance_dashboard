@@ -42,7 +42,7 @@
             const consultantTeamId = model.state.teamConfig?.consultantTeamId ?? 9;
 
             const sectionLabel = (text) => `
-            <div style="font-size:13px;font-weight:600;text-transform:uppercase; letter-spacing:0.06em;color:#334155;margin:24px 0 12px; display:flex;align-items:center;gap:8px;">
+            <div class="dashboard-group-title" style="font-size:13px;font-weight:600;text-transform:uppercase; letter-spacing:0.06em;color:#334155;margin:24px 0 12px; display:flex;align-items:center;gap:8px;">
                 ${text}
                 <span style="flex:1; height:1px; background:#64748b; display:block; border-radius:2px;"></span>
             </div>
@@ -342,7 +342,7 @@
             })).join("");
 
             return `
-            <div style="margin-bottom:28px;">
+            <div class="dashboard-card-groups" style="margin-bottom:28px;">
                 ${sectionLabel("Overview")}
                 <div class="summary-grid summary-grid-category" style="grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));">
                     ${headcountCard}
@@ -553,7 +553,31 @@
             }));
         },
 
-        _openDashboardDesignationPopup(context, group, member) {
+        _dashboardEmployeeContext(key) {
+            const [type, ...parts] = key.split("_");
+            const workforce = {
+                staffList: "Staff", workerList: "Workmen", contractList: "Contract",
+                consultantList: "Consultant", unassignedList: "Unassigned", workforceList: "Workforce"
+            };
+            const location = name => "Location: " + name;
+            if (workforce[type]) {
+                return ["Gender & Workforce Type", workforce[type], ...(parts.length ? [location(parts.join("_"))] : [])];
+            }
+            switch (type) {
+                case "totalHeadcount": return ["Overview", "Available"];
+                case "availableLocation": return ["Overview", "Available", location(parts.join("_"))];
+                case "company": return ["Companies", parts.join("_")];
+                case "categoryCompany": return ["Companies", parts[0], location(parts[1]), parts.slice(2).join("_")];
+                case "companyLocation": return ["Companies", parts.slice(0, -1).join("_"), location(parts.at(-1))];
+                case "ageGroup": return ["Age Group", parts.join("_")];
+                case "ageLocation": return ["Age Group", parts[0], location(parts.slice(1).join("_"))];
+                case "genderSummary": return ["Gender & Workforce Type", parts.join("_")];
+                case "genderLocation": return ["Gender & Workforce Type", parts[0], location(parts.slice(1).join("_"))];
+                default: return ["Employees", ...key.split("_")];
+            }
+        },
+
+        _openDashboardEmployeePopup(context) {
             const dialog = document.createElement("dialog");
             dialog.id = "dashboard-designation-popup";
             dialog.setAttribute("aria-labelledby", "designation-popup-context");
@@ -561,10 +585,7 @@
                 <div id="designation-popup-context"></div>
                 <div id="designation-popup-table"></div>
             `;
-            const path = ["Dashboard", ...context];
-            if (group.grouped && group.name !== member.name) path.push("Parent: " + group.name);
-            path.push(member.name);
-            dialog.firstElementChild.textContent = path.join("  ›  ");
+            dialog.firstElementChild.textContent = ["Dashboard", ...context].join("  \u203a  ");
             dialog.addEventListener("close", () => dialog.remove(), { once: true });
             dialog.addEventListener("click", event => {
                 if (event.target !== dialog) return;
@@ -572,16 +593,20 @@
                 if (event.clientX < rect.left || event.clientX > rect.right ||
                     event.clientY < rect.top || event.clientY > rect.bottom) dialog.close();
             });
-            document.body.appendChild(dialog);
+            this.app.appendChild(dialog);
             dialog.showModal();
-            const items = member.employees.map(emp => ({ emp, log: null, date: null }));
-            // The shared table also uses its key in an inline Excel button.
-            const label = this._escapeAttr(member.name).replace(/'/g, "’").replace(/\\/g, "-");
-            this._renderStatCardDrilldown("dashboardDesig_" + label, items, 1,
-                "designation-popup-table", "AppController.view._closeDashboardDesignationPopup()");
         },
 
-        _closeDashboardDesignationPopup() {
+        _openDashboardDesignationPopup(context, group, member) {
+            const path = [...context];
+            if (group.grouped && group.name !== member.name) path.push("Parent: " + group.name);
+            path.push(member.name);
+            const items = member.employees.map(emp => ({ emp, log: null, date: null }));
+            this._renderStatCardDrilldown("dashboardDesig_" + member.name, items, 1,
+                undefined, undefined, null, null, path);
+        },
+
+        _closeDashboardEmployeePopup() {
             document.getElementById("dashboard-designation-popup")?.close();
         },
 
@@ -1087,7 +1112,7 @@
             this._dashChipSeq = (this._dashChipSeq || 0) + 1;
             const id = "c" + this._dashChipSeq;
             const safeLabel = String(label || "").replace(/[^\w\- ]+/g, "").trim();
-            this._dashChipSources[id] = { label: safeLabel, emps: emps || [] };
+            this._dashChipSources[id] = { title: label, label: safeLabel, emps: emps || [] };
             const order = this._dashCategoryOrder();
             const counts = {};
             order.forEach((c) => (counts[c] = 0));
@@ -1120,7 +1145,10 @@
                 el.classList.add("active");
             }
             const items = src.emps.filter((e) => this._normalizeJoinExitCategory(e.companyCategory) === cat).map((emp) => ({ log: null, emp, date: null }));
-            this._renderStatCardDrilldown(`dashCat_${src.label}_${cat}`, items, 1);
+            const grid = el?.closest(".summary-grid");
+            const section = grid?.previousElementSibling?.textContent.trim();
+            const path = [section, src.title, cat].filter(Boolean);
+            this._renderStatCardDrilldown(`dashCat_${src.label}_${cat}`, items, 1, undefined, undefined, null, null, path);
         },
 
         _dashDownloadBtn(title, call) {
